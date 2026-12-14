@@ -1,0 +1,45 @@
+import Link from "next/link";
+import { formatNaira } from "@markjob/shared";
+import { api } from "@/lib/api";
+import { fmtDate } from "@/lib/format";
+
+interface Overview {
+  collectedThisMonth: number; overdueAmount: number; overdueHoldings: number; plotsTaken: number; plotsTotal: number; kycPending: number; newLeads7d: number; paymentsAwaiting: number;
+  recentPayments: { id: string; amount: number; paidAt: string; reference: string; user: { firstName: string; lastName: string }; holding: { unitLabel: string } }[];
+}
+
+export default async function AdminHome() {
+  const o = await api<Overview>("/v1/admin/overview");
+  const kpis: [string, string, string?, string?][] = [
+    ["Collected this month", formatNaira(o.collectedThisMonth, { compact: true })],
+    ["Overdue", `${formatNaira(o.overdueAmount, { compact: true })} · ${o.overdueHoldings}`, "text-danger", "/admin/investors"],
+    ["Plots taken", `${o.plotsTaken} / ${o.plotsTotal}`, undefined, "/admin/estates"],
+    ["ID checks waiting", String(o.kycPending), undefined, "/admin/kyc"],
+    ["New leads (7 days)", String(o.newLeads7d), undefined, "/admin/leads"],
+  ];
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="text-[28px] font-extrabold text-forest">Overview</h1>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {kpis.map(([k, v, tone, href]) => {
+          const inner = <><p className="text-[13px] text-muted">{k}</p><p className={`mt-1.5 font-display text-[22px] font-extrabold ${tone ?? "text-ink"}`}>{v}</p></>;
+          return href ? <Link key={k} href={href} className="card p-4 no-underline hover:border-teal">{inner}</Link> : <div key={k} className="card p-4">{inner}</div>;
+        })}
+      </div>
+      {o.paymentsAwaiting > 0 && (
+        <Link href="/admin/payments?status=AWAITING_CONFIRMATION" className="flex items-center justify-between rounded-2xl bg-amber-bg p-5 text-amber-ink no-underline">
+          <span className="font-semibold">{o.paymentsAwaiting} bank {o.paymentsAwaiting === 1 ? "transfer needs" : "transfers need"} confirming</span><span className="font-bold">Review →</span>
+        </Link>
+      )}
+      <section className="card p-5">
+        <h2 className="mb-3 text-[17px] font-bold text-forest">Recent payments</h2>
+        <div className="hscroll">
+          <table className="tbl min-w-[640px]">
+            <thead><tr><th>Date</th><th>Investor</th><th>Property</th><th className="text-right">Amount</th></tr></thead>
+            <tbody>{o.recentPayments.map((p) => <tr key={p.id}><td>{fmtDate(p.paidAt)}</td><td>{p.user.firstName} {p.user.lastName}</td><td>{p.holding.unitLabel}</td><td className="text-right">{formatNaira(p.amount)}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
