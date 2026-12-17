@@ -144,6 +144,32 @@ async function main() {
     await prisma.post.upsert({ where: { slug: p.slug }, update: {}, create: { ...p, published: true, publishedAt: new Date() } });
   }
 
+  // Demo sales team: a manager, a staff seller, an active independent marketer and one still onboarding
+  let demoMarketerId: string | undefined;
+  if (process.env.SEED_DEMO !== "0") {
+    const pw = await bcrypt.hash("DemoSales2026", 11);
+    const people = [
+      { email: "manager@markjob.test", firstName: "Funmi", lastName: "Lawal", role: "MANAGER" as const, profile: { type: "STAFF" as const, code: "MJS-1000", commissionRate: 0, status: "ACTIVE" as const } },
+      { email: "tobi.staff@markjob.test", firstName: "Tobi", lastName: "Adeyemi", role: "STAFF" as const, profile: { type: "STAFF" as const, code: "MJS-1001", commissionRate: 0, status: "ACTIVE" as const } },
+      { email: "kemi.marketer@markjob.test", firstName: "Kemi", lastName: "Balogun", role: "MARKETER" as const, kycStatus: "APPROVED" as const, profile: { type: "INDEPENDENT" as const, code: "MJA-2001", commissionRate: 10, status: "ACTIVE" as const, region: "Lagos Island", bankName: "DEMO Bank", accountName: "Kemi Balogun", accountNumber: "0000000001", agreementAcceptedAt: new Date(), approvedAt: new Date() } },
+      { email: "chinedu.marketer@markjob.test", firstName: "Chinedu", lastName: "Eze", role: "MARKETER" as const, profile: { type: "INDEPENDENT" as const, code: "MJA-2002", commissionRate: 10, status: "PENDING" as const, region: "Badagry" } },
+    ];
+    for (const [i, p] of people.entries()) {
+      const u = await prisma.user.upsert({
+        where: { email: p.email },
+        update: {},
+        create: { email: p.email, firstName: p.firstName, lastName: p.lastName, role: p.role, kycStatus: p.kycStatus ?? "NONE", phone: `0800000010${i}`, referralCode: `${p.firstName.toUpperCase()}SALES`, passwordHash: pw, sellerProfile: { create: p.profile } },
+      });
+      if (p.profile.code === "MJA-2001") demoMarketerId = u.id;
+    }
+    const jobs = [
+      { slug: "sales-executive", title: "Sales Executive", department: "Sales", location: "Lagos (Ajah office) and Heirs Garden site", type: "FULL_TIME" as const, summary: "Take buyers from first enquiry to signed contract, and lead site inspections at Heirs Garden.", description: "DEMO role description. Replace with Markjob's own.\n\nWhat you'll do\n- Respond to enquiries and book site inspections\n- Explain plot sizes, prices and payment plans\n- Follow up instalments with your clients\n\nWhat you'll need\n- 2+ years selling property or financial products\n- Your own transport is a plus" },
+      { slug: "site-engineer", title: "Site Engineer", department: "Construction", location: "Heirs Garden, Lagos–Badagry Expressway", type: "FULL_TIME" as const, summary: "Supervise roads, drainage and housing works on site and report progress weekly.", description: "DEMO role description. Replace with Markjob's own.\n\n- B.Eng Civil Engineering, COREN registration preferred\n- 3+ years on building or estate projects" },
+      { slug: "customer-care-officer", title: "Customer Care Officer", department: "Operations", location: "Lagos", type: "FULL_TIME" as const, summary: "Help clients with payments, documents and allocation questions by phone, email and WhatsApp.", description: "DEMO role description. Replace with Markjob's own." },
+    ];
+    for (const j of jobs) await prisma.job.upsert({ where: { slug: j.slug }, update: {}, create: { ...j, status: "OPEN", postedById: admin.id } });
+  }
+
   // Demo investor with two land purchases, payments and valuations, so the portal has something to show
   if (process.env.SEED_DEMO !== "0" && !(await prisma.user.findUnique({ where: { email: "demo.investor@markjob.test" } }))) {
     const { createHolding, applySuccessfulPayment } = await import("../src/services/holdings");
@@ -155,6 +181,7 @@ async function main() {
         lastName: "Okafor",
         kycStatus: "APPROVED",
         referralCode: "ADAEZE24",
+        assignedSellerId: demoMarketerId,
         passwordHash: await bcrypt.hash("DemoInvest2026", 11),
       },
     });

@@ -1,3 +1,4 @@
+import { requireStaff } from "@/lib/session";
 import Link from "next/link";
 import { formatNaira } from "@markjob/shared";
 import { api } from "@/lib/api";
@@ -9,6 +10,7 @@ import { fmtDate } from "@/lib/format";
 const tabs = [["AWAITING_CONFIRMATION", "To confirm"], ["SUCCESS", "Successful"], ["PENDING", "Started"], ["FAILED", "Failed"], ["", "All"]];
 
 export default async function AdminPayments({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  await requireStaff("payments.view");
   const { status = "AWAITING_CONFIRMATION" } = await searchParams;
   const { payments } = await api<{ payments: (Payment & { proofFile: string | null })[] }>(`/v1/admin/payments${status ? `?status=${status}` : ""}`);
   return (

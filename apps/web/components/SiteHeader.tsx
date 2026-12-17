@@ -6,8 +6,9 @@ const nav = [
   ["/estates", "Estates"],
   ["/tour", "3D tours"],
   ["/how-it-works", "How investing works"],
-  ["/about", "About the group"],
+  ["/about", "About us"],
   ["/blog", "Guides"],
+  ["/careers", "Careers"],
 ];
 
 export async function SiteHeader() {

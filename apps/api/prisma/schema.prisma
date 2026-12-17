@@ -11,8 +11,60 @@ datasource db {
 
 enum Role {
   INVESTOR
+  MARKETER
   STAFF
+  MANAGER
   ADMIN
+}
+
+enum SellerType {
+  STAFF
+  INDEPENDENT
+}
+
+enum SellerStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum CommissionStatus {
+  PENDING
+  APPROVED
+  PAID
+  VOID
+}
+
+enum PlotEventType {
+  RESERVED
+  DEPOSIT_PAID
+  FULLY_PAID
+  ALLOCATED
+  RELEASED
+  STATUS_CHANGED
+  SELLER_CHANGED
+}
+
+enum JobType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+}
+
+enum JobStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+enum ApplicationStatus {
+  RECEIVED
+  SHORTLISTED
+  INTERVIEW
+  OFFER
+  HIRED
+  REJECTED
 }
 
 enum KycStatus {
@@ -116,6 +168,11 @@ model User {
   referredById   String?
   referredBy     User?     @relation("Referrals", fields: [referredById], references: [id])
   referrals      User[]    @relation("Referrals")
+  /// The marketer or staff member who looks after this client
+  assignedSellerId String?
+  assignedSeller   User?   @relation("SellerClients", fields: [assignedSellerId], references: [id])
+  clients          User[]  @relation("SellerClients")
+  sellerProfile    SellerProfile?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -131,6 +188,112 @@ model User {
   rewardsAsReferee ReferralReward[]    @relation("RewardReferee")
   valuations      Valuation[]
   auditLogs       AuditLog[]
+  sales           Holding[]            @relation("HoldingSeller")
+  commissions     Commission[]         @relation("CommissionSeller")
+  approvedCommissions Commission[]     @relation("CommissionApprover")
+  plotEvents      PlotEvent[]
+  assignedLeads   Lead[]               @relation("LeadSeller")
+  jobsPosted      Job[]
+}
+
+model SellerProfile {
+  id                  String       @id @default(cuid())
+  userId              String       @unique
+  user                User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type                SellerType
+  /// Code clients use to sign up under this seller, e.g. MJA-4821
+  code                String       @unique
+  /// Percent of each confirmed client payment
+  commissionRate      Float        @default(0)
+  status              SellerStatus @default(PENDING)
+  region              String?
+  experience          String?
+  bankName            String?
+  accountName         String?
+  accountNumber       String?
+  agreementAcceptedAt DateTime?
+  approvedAt          DateTime?
+  notes               String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+}
+
+model Commission {
+  id           String           @id @default(cuid())
+  sellerId     String
+  seller       User             @relation("CommissionSeller", fields: [sellerId], references: [id])
+  holdingId    String
+  holding      Holding          @relation(fields: [holdingId], references: [id])
+  paymentId    String           @unique
+  payment      Payment          @relation(fields: [paymentId], references: [id])
+  baseAmount   Int
+  rate         Float
+  amount       Int
+  status       CommissionStatus @default(PENDING)
+  approvedById String?
+  approvedBy   User?            @relation("CommissionApprover", fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+  paidAt       DateTime?
+  paidReference String?
+  createdAt    DateTime         @default(now())
+
+  @@index([sellerId, status])
+}
+
+model PlotEvent {
+  id         String        @id @default(cuid())
+  plotId     String
+  plot       Plot          @relation(fields: [plotId], references: [id], onDelete: Cascade)
+  type       PlotEventType
+  fromStatus PlotStatus?
+  toStatus   PlotStatus?
+  holdingId  String?
+  holding    Holding?      @relation(fields: [holdingId], references: [id])
+  actorId    String?
+  actor      User?         @relation(fields: [actorId], references: [id])
+  note       String?
+  data       Json?
+  createdAt  DateTime      @default(now())
+
+  @@index([plotId, createdAt])
+}
+
+model Job {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  title       String
+  department  String
+  location    String
+  type        JobType
+  summary     String
+  description String
+  status      JobStatus  @default(DRAFT)
+  closesAt    DateTime?
+  postedById  String?
+  postedBy    User?      @relation(fields: [postedById], references: [id])
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  applications JobApplication[]
+}
+
+model JobApplication {
+  id         String            @id @default(cuid())
+  jobId      String
+  job        Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  name       String
+  email      String
+  phone      String
+  location   String?
+  linkedin   String?
+  coverNote  String?
+  cvFile     String
+  status     ApplicationStatus @default(RECEIVED)
+  notes      String?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  @@index([jobId, status])
 }
 
 model RefreshToken {
@@ -234,6 +397,7 @@ model Plot {
   polygon  Json?
 
   holdings Holding[]
+  events   PlotEvent[]
 
   @@unique([estateId, number])
   @@index([estateId, status])
@@ -280,6 +444,9 @@ model Holding {
   plot           Plot?         @relation(fields: [plotId], references: [id])
   planId         String
   plan           PaymentPlan   @relation(fields: [planId], references: [id])
+  /// Marketer or staff member credited with the sale
+  soldById       String?
+  soldBy         User?         @relation("HoldingSeller", fields: [soldById], references: [id])
   unitLabel      String
   /// Base price before any instalment markup
   purchasePrice  Int
@@ -296,8 +463,11 @@ model Holding {
   payments    Payment[]
   documents   Document[]
   rewards     ReferralReward[]
+  commissions Commission[]
+  plotEvents  PlotEvent[]
 
   @@index([userId])
+  @@index([soldById])
 }
 
 model Instalment {
@@ -335,6 +505,7 @@ model Payment {
   gatewayData   Json?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
+  commission    Commission?
 
   @@index([status])
   @@index([userId])
@@ -402,6 +573,8 @@ model Lead {
   estateId  String?
   estate    Estate?    @relation(fields: [estateId], references: [id])
   status    LeadStatus @default(NEW)
+  assignedSellerId String?
+  assignedSeller   User? @relation("LeadSeller", fields: [assignedSellerId], references: [id])
   createdAt DateTime   @default(now())
 }
 

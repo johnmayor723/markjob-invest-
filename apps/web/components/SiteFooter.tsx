@@ -8,7 +8,7 @@ export function SiteFooter() {
       <div className="container-x grid gap-10 py-14 text-sm leading-7 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <Image src="/img/logo-full.png" alt="Markjob Real Estate Ltd" width={149} height={96} />
-          <p className="mt-4">Real estate · DGC-Markjob (construction, granite, steel) · Markjob Oil &amp; Gas</p>
+          <p className="mt-4">Land, homes and estates on the Lagos–Badagry Expressway.</p>
         </div>
         <div>
           <p className="font-semibold text-white">Head office</p>
@@ -28,6 +28,8 @@ export function SiteFooter() {
             <li><Link className="text-[#d7e6df]" href="/how-it-works">How investing works</Link></li>
             <li><Link className="text-[#d7e6df]" href="/contact">Book a site visit</Link></li>
             <li><Link className="text-[#d7e6df]" href="/register">Open an investor account</Link></li>
+            <li><Link className="text-[#d7e6df]" href="/marketers">Become a Markjob marketer</Link></li>
+            <li><Link className="text-[#d7e6df]" href="/careers">Careers</Link></li>
           </ul>
         </div>
       </div>

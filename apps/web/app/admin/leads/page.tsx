@@ -1,3 +1,4 @@
+import { requireStaff } from "@/lib/session";
 import { api } from "@/lib/api";
 import { StatusSelect } from "@/components/AdminActions";
 import { fmtDate } from "@/lib/format";
@@ -6,6 +7,7 @@ interface Row { id: string; name: string; phone: string; email: string | null; m
 const opts: [string, string][] = [["NEW", "New"], ["CONTACTED", "Contacted"], ["CLOSED", "Closed"]];
 
 export default async function Leads() {
+  await requireStaff("leads.manage");
   const { leads, visits } = await api<{ leads: Row[]; visits: Row[] }>("/v1/admin/leads");
   return (
     <div className="flex flex-col gap-5">

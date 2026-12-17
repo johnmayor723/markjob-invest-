@@ -8,18 +8,20 @@ interface Overview {
   recentPayments: { id: string; amount: number; paidAt: string; reference: string; user: { firstName: string; lastName: string }; holding: { unitLabel: string } }[];
 }
 
-export default async function AdminHome() {
+export default async function AdminHome({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
+  const { denied } = await searchParams;
   const o = await api<Overview>("/v1/admin/overview");
   const kpis: [string, string, string?, string?][] = [
     ["Collected this month", formatNaira(o.collectedThisMonth, { compact: true })],
     ["Overdue", `${formatNaira(o.overdueAmount, { compact: true })} · ${o.overdueHoldings}`, "text-danger", "/admin/investors"],
-    ["Plots taken", `${o.plotsTaken} / ${o.plotsTotal}`, undefined, "/admin/estates"],
+    ["Plots taken", `${o.plotsTaken} / ${o.plotsTotal}`, undefined, "/admin/plots"],
     ["ID checks waiting", String(o.kycPending), undefined, "/admin/kyc"],
     ["New leads (7 days)", String(o.newLeads7d), undefined, "/admin/leads"],
   ];
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-[28px] font-extrabold text-forest">Overview</h1>
+      {denied && <p role="alert" className="rounded-2xl bg-amber-bg p-4 text-amber-ink">Your role doesn&apos;t have access to that page. Ask an admin if you need it.</p>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {kpis.map(([k, v, tone, href]) => {
           const inner = <><p className="text-[13px] text-muted">{k}</p><p className={`mt-1.5 font-display text-[22px] font-extrabold ${tone ?? "text-ink"}`}>{v}</p></>;

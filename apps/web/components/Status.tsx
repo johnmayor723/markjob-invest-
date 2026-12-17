@@ -19,6 +19,17 @@ const tone: Record<string, string> = {
   REJECTED: "bg-[#fbe6e1] text-danger",
   CANCELLED: "bg-[#eceae4] text-muted",
   SOLD: "bg-[#eceae4] text-[#3d4a44]",
+  ACTIVE: "bg-mint text-teal-dark",
+  OPEN: "bg-mint text-teal-dark",
+  HIRED: "bg-mint text-teal-dark",
+  OFFER: "bg-mint text-teal-dark",
+  SHORTLISTED: "bg-amber-bg text-amber-ink",
+  INTERVIEW: "bg-amber-bg text-amber-ink",
+  RECEIVED: "bg-amber-bg text-amber-ink",
+  DRAFT: "bg-[#eceae4] text-muted",
+  CLOSED: "bg-[#eceae4] text-muted",
+  SUSPENDED: "bg-[#fbe6e1] text-danger",
+  VOID: "bg-[#eceae4] text-muted",
 };
 
 export function Status({ value, label }: { value: string; label?: string }) {

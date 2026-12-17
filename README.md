@@ -90,6 +90,26 @@ npm test
    - Callback URL: `https://<domain>/portal/payments/callback`
 7. Back up the database and the upload folder every day.
 
+## Roles, sales team and plot audit
+
+| Role | Can do |
+| --- | --- |
+| Admin | Everything, including roles, estates, prices, valuations, paying commission and the audit log |
+| Sales manager | Operations plus the sales team: payments, ID checks, clients, plot audit, staff and marketer accounts, performance, approving commission, careers |
+| Staff | Day-to-day work: payments (view), ID checks, clients, plot audit, site updates, leads; can also sell from the sales portal |
+| Independent marketer | Sales portal only: own clients, own sales, own commission, plot availability check |
+| Client (investor) | Investor portal |
+
+The permission list lives in `packages/shared/src/permissions.ts`; the API (`requirePerm`) and the web app both read it.
+
+- **Linking clients to sellers.** Each staff seller and marketer has a sales code (MJS-… or MJA-…) and a link `/register?agent=CODE`. Clients who sign up with it are linked to that seller, and their purchases are credited to them. Managers can reassign a client or a single sale; both changes are logged.
+- **Commission** is created for every confirmed client payment at the seller's rate at that moment (defaults: marketers 10%, staff 0%, set by `MARKETER_COMMISSION_PERCENT` / `STAFF_COMMISSION_PERCENT`; placeholders until Markjob confirms). It moves Pending → Approved → Paid, or Void.
+- **Marketer onboarding:** apply at `/marketers` (or be created by a manager) → upload ID → bank details and agreement → manager approves. Only approved marketers are credited with sales or can add clients.
+- **Plot audit:** `/admin/plots` looks up any plot by estate and number and shows status, owner, seller, payments, schedule, documents and a timeline of every change (reserved, deposit paid, paid in full, allocated, released, status or seller changed).
+- **Careers:** roles are posted in `/admin/careers` and listed at `/careers`; applicants upload a PDF CV, and the team moves each application through Received → Shortlisted → Interview → Offer → Hired / Rejected.
+
+Demo logins after seeding (password `DemoSales2026`): `manager@markjob.test`, `tobi.staff@markjob.test`, `kemi.marketer@markjob.test` (approved marketer), `chinedu.marketer@markjob.test` (still onboarding).
+
 ## Before launch: content and decisions needed from Markjob
 
 Search the code for `DEMO` and for placeholders in `[` brackets.
@@ -102,6 +122,9 @@ Search the code for `DEMO` and for placeholders in `[` brackets.
 - **Email sending:** password-reset emails are only logged, in `apps/api/src/lib/mailer.ts`. Connect SMTP or a mail service.
 - **About page:** group history and leadership.
 - **Other:** the referral reward amount (`REFERRAL_REWARD`, default ₦50,000) and the brochure PDF for the estate page.
+
+- Commission rates for marketers and staff, and the final marketer agreement text (`/agent/onboarding`).
+- Real job descriptions (the three seeded roles are marked DEMO).
 
 ## API overview
 

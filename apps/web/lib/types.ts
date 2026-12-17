@@ -4,7 +4,7 @@ export interface User {
   phone: string;
   firstName: string;
   lastName: string;
-  role: "INVESTOR" | "STAFF" | "ADMIN";
+  role: "INVESTOR" | "MARKETER" | "STAFF" | "MANAGER" | "ADMIN";
   kycStatus: "NONE" | "PENDING" | "APPROVED" | "REJECTED";
   referralCode: string;
   address: string | null;

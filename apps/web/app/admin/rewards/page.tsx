@@ -1,3 +1,4 @@
+import { requireStaff } from "@/lib/session";
 import { formatNaira } from "@markjob/shared";
 import { api } from "@/lib/api";
 import { ActionButton } from "@/components/AdminActions";
@@ -5,6 +6,7 @@ import { Status } from "@/components/Status";
 import { fmtDate } from "@/lib/format";
 
 export default async function Rewards() {
+  await requireStaff("commissions.view_all");
   const { rewards } = await api<{ rewards: { id: string; amount: number; status: string; createdAt: string; referrer: { firstName: string; lastName: string; email: string }; referee: { firstName: string; lastName: string } }[] }>("/v1/admin/rewards");
   return (
     <div className="flex flex-col gap-5">

@@ -33,4 +33,4 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   return new NextResponse(r.body, { status: r.status, headers: out });
 }
 
-export { handle as GET, handle as POST, handle as PATCH, handle as DELETE };
+export { handle as GET, handle as POST, handle as PATCH, handle as PUT, handle as DELETE };

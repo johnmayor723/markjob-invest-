@@ -45,7 +45,7 @@ export default async function Home() {
             ["Global C of O", "Title over the whole Heirs Garden estate"],
             [CONTACT.rc, "Registered with the CAC"],
             ["Every stage on record", "Construction updates in your account"],
-            ["Part of Markjob Group", "Construction, granite, steel and property"],
+            ["Plots from 300 m²", "Pay outright or over 6 to 12 months"],
           ].map(([a, b]) => (
             <div key={a}>
               <p className="font-display text-xl font-extrabold text-forest">{a}</p>

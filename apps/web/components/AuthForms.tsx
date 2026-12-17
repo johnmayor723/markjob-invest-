@@ -31,12 +31,14 @@ export function LoginForm({ next }: { next?: string }) {
   );
 }
 
-export function RegisterForm({ referral, next }: { referral?: string; next?: string }) {
+export function RegisterForm({ referral, next, agent }: { referral?: string; next?: string; agent?: string }) {
   const [s, act, pending] = useActionState(registerAction, {});
   const v = s.values ?? {};
   return (
     <form action={act} className="flex flex-col gap-4" noValidate>
       <input type="hidden" name="next" value={next ?? ""} />
+      <input type="hidden" name="agentCode" value={v.agentCode ?? agent ?? ""} />
+      {(v.agentCode || agent) && <p className="rounded-xl bg-mint px-4 py-3 text-sm text-teal-dark">Your Markjob marketer ({(v.agentCode || agent)!.toUpperCase()}) will look after your account.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="field">First name<input name="firstName" required autoComplete="given-name" defaultValue={v.firstName} className="input" /><Err s={s} k="firstName" /></label>
         <label className="field">Last name<input name="lastName" required autoComplete="family-name" defaultValue={v.lastName} className="input" /><Err s={s} k="lastName" /></label>

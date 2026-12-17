@@ -40,6 +40,12 @@ authRouter.post("/register", async (req, res) => {
     if (!ref) throw new HttpError(422, "That referral code isn't valid", { referralCode: ["Not found"] });
     referredById = ref.id;
   }
+  // A marketer's sales code links the new client to that marketer
+  let assignedSellerId: string | undefined;
+  if (input.agentCode) {
+    const sp = await prisma.sellerProfile.findUnique({ where: { code: input.agentCode.toUpperCase() } });
+    if (sp?.status === "ACTIVE") assignedSellerId = sp.userId;
+  }
   let referralCode = makeReferralCode(input.firstName);
   while (await prisma.user.findUnique({ where: { referralCode } })) referralCode = makeReferralCode(input.firstName);
   const user = await prisma.user.create({
@@ -51,6 +57,7 @@ authRouter.post("/register", async (req, res) => {
       passwordHash: await hashPassword(input.password),
       referralCode,
       referredById,
+      assignedSellerId,
     },
   });
   await audit(user.id, "register", "User", user.id);
@@ -61,6 +68,8 @@ authRouter.post("/login", async (req, res) => {
   const { email, password } = parse(loginSchema, req.body);
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user || !(await checkPassword(password, user.passwordHash))) throw new HttpError(401, "Email or password is wrong");
+  const sp = await prisma.sellerProfile.findUnique({ where: { userId: user.id }, select: { status: true } });
+  if (sp?.status === "SUSPENDED") throw new HttpError(403, "This account is suspended. Please contact Markjob.");
   res.json({ user: publicUser(user), ...(await issueTokens(user)) });
 });
 

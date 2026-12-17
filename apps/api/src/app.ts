@@ -8,6 +8,9 @@ import { authRouter } from "./routes/auth";
 import { publicRouter } from "./routes/public";
 import { meRouter } from "./routes/me";
 import { paymentsRouter, webhookRouter } from "./routes/payments";
+import { salesAdminRouter } from "./routes/sales";
+import { agentRouter } from "./routes/agent";
+import { careersAdminRouter, careersRouter } from "./routes/careers";
 import { adminRouter } from "./routes/admin";
 import { prisma } from "./db";
 
@@ -38,7 +41,11 @@ export function createApp() {
   app.use("/v1", publicRouter);
   app.use("/v1/me", meRouter);
   app.use("/v1/payments", paymentsRouter);
+  app.use("/v1", careersRouter);
+  app.use("/v1/agent", agentRouter);
   app.use("/v1/admin", adminRouter);
+  app.use("/v1/admin", salesAdminRouter);
+  app.use("/v1/admin", careersAdminRouter);
   app.use((_req, res) => res.status(404).json({ error: "Not found" }));
   app.use(errorHandler);
   return app;

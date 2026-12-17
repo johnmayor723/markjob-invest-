@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import type { Role } from "@prisma/client";
 import { verifyAccess } from "../lib/tokens";
 import { HttpError } from "../lib/http";
+import { can, type Permission } from "@markjob/shared";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -37,3 +38,14 @@ export const requireRole =
     if (!roles.includes(req.auth.role)) return next(new HttpError(403, "You don't have access to this"));
     next();
   };
+
+/** Passes when the signed-in user's role has any of the given permissions. */
+export const requirePerm =
+  (...perms: Permission[]) =>
+  (req: Request, _res: Response, next: NextFunction) => {
+    if (!req.auth) return next(new HttpError(401, "Please sign in"));
+    if (!perms.some((p) => can(req.auth!.role, p))) return next(new HttpError(403, "You don't have access to this"));
+    next();
+  };
+
+export const has = (req: Request, p: Permission) => can(req.auth?.role, p);

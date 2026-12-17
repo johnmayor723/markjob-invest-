@@ -1,7 +1,7 @@
 "use server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { loginSchema, registerSchema } from "@markjob/shared";
+import { isBackOffice, isSeller, loginSchema, marketerApplySchema, registerSchema } from "@markjob/shared";
 import { api, ApiError } from "@/lib/api";
 import { AT_COOKIE, RT_COOKIE } from "@/lib/config";
 import { cookieOpts } from "@/lib/cookies";
@@ -38,11 +38,11 @@ export async function loginAction(_prev: FormState, form: FormData): Promise<For
     return { error: e instanceof ApiError ? e.message : "Couldn't sign you in. Try again.", values };
   }
   await setSession(t);
-  redirect(safeNext(form.get("next"), t.user.role === "INVESTOR" ? "/portal" : "/admin"));
+  redirect(safeNext(form.get("next"), isBackOffice(t.user.role) ? "/admin" : isSeller(t.user.role) ? "/agent" : "/portal"));
 }
 
 export async function registerAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const raw = Object.fromEntries(["firstName", "lastName", "email", "phone", "password", "referralCode"].map((k) => [k, String(form.get(k) ?? "")]));
+  const raw = Object.fromEntries(["firstName", "lastName", "email", "phone", "password", "referralCode", "agentCode"].map((k) => [k, String(form.get(k) ?? "")]));
   const { password: _pw, ...values } = raw;
   if (form.get("terms") !== "on") return { fields: { terms: ["Please accept the terms to continue"] }, values };
   const parsed = registerSchema.safeParse(raw);
@@ -56,6 +56,23 @@ export async function registerAction(_prev: FormState, form: FormData): Promise<
   }
   await setSession(t);
   redirect(safeNext(form.get("next"), "/portal/profile?welcome=1"));
+}
+
+export async function marketerApplyAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const raw = Object.fromEntries(["firstName", "lastName", "email", "phone", "password", "region", "experience"].map((k) => [k, String(form.get(k) ?? "")]));
+  const { password: _pw, ...values } = raw;
+  if (form.get("terms") !== "on") return { fields: { terms: ["Please accept the terms to continue"] }, values };
+  const parsed = marketerApplySchema.safeParse(raw);
+  if (!parsed.success) return { fields: parsed.error.flatten().fieldErrors, values };
+  let t: Tokens;
+  try {
+    t = await api<Tokens>("/v1/marketers/apply", { method: "POST", body: JSON.stringify(parsed.data), auth: false });
+  } catch (e) {
+    if (e instanceof ApiError) return { error: e.message, fields: e.details, values };
+    return { error: "Couldn't send your application. Try again.", values };
+  }
+  await setSession(t);
+  redirect("/agent/onboarding?welcome=1");
 }
 
 export async function logoutAction() {

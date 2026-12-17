@@ -1,3 +1,4 @@
+import { requireStaff } from "@/lib/session";
 import { api } from "@/lib/api";
 import { ActionButton } from "@/components/AdminActions";
 import { fmtDate } from "@/lib/format";
@@ -5,6 +6,7 @@ import { fmtDate } from "@/lib/format";
 interface Sub { id: string; idType: string; idNumber: string; bvnLast4: string | null; selfieFile: string | null; createdAt: string; user: { firstName: string; lastName: string; email: string; phone: string } }
 
 export default async function Kyc() {
+  await requireStaff("kyc.review");
   const { submissions } = await api<{ submissions: Sub[] }>("/v1/admin/kyc?status=PENDING");
   return (
     <div className="flex flex-col gap-5">

@@ -1,3 +1,4 @@
+import { requireStaff } from "@/lib/session";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
 import { getUser } from "@/lib/session";
@@ -5,6 +6,7 @@ import { ApiForm } from "@/components/AdminActions";
 import type { User } from "@/lib/types";
 
 export default async function Staff() {
+  await requireStaff("staff.manage");
   const me = await getUser();
   if (me?.role !== "ADMIN") redirect("/admin");
   const { staff } = await api<{ staff: User[] }>("/v1/admin/staff");

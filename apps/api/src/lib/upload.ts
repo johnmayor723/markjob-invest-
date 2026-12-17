@@ -13,7 +13,7 @@ const ALLOWED: Record<string, string> = {
 };
 
 /** Files are stored under UPLOAD_DIR/<area>/ with random names and served only through access-checked routes. */
-export function uploader(area: "kyc" | "documents" | "proofs" | "updates" | "valuations") {
+export function uploader(area: "kyc" | "documents" | "proofs" | "updates" | "valuations" | "cv") {
   const dir = path.join(config.uploadDir, area);
   fs.mkdirSync(dir, { recursive: true });
   return multer({

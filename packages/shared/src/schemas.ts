@@ -14,6 +14,8 @@ export const registerSchema = z.object({
   phone,
   password,
   referralCode: z.string().trim().max(20).optional().or(z.literal("")),
+  /** Sales code of the marketer or staff member who brought this client */
+  agentCode: z.string().trim().max(20).optional().or(z.literal("")),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
@@ -105,4 +107,65 @@ export const milestoneUpdateSchema = z.object({
 export const kycReviewSchema = z.object({
   decision: z.enum(["APPROVED", "REJECTED"]),
   note: z.string().trim().max(500).optional(),
+});
+
+export const sellerCreateSchema = z.object({
+  firstName: z.string().trim().min(1).max(60),
+  lastName: z.string().trim().min(1).max(60),
+  email: z.string().trim().toLowerCase().email(),
+  phone,
+  role: z.enum(["MARKETER", "STAFF", "MANAGER", "ADMIN"]),
+  commissionRate: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().min(0).max(50).optional()),
+  region: z.string().trim().max(80).optional().or(z.literal("")),
+});
+
+export const sellerUpdateSchema = z.object({
+  commissionRate: z.preprocess((v) => (v === "" || v === null ? undefined : v), z.coerce.number().min(0).max(50).optional()),
+  status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"]).optional(),
+  region: z.string().trim().max(80).optional().or(z.literal("")),
+  bankName: z.string().trim().max(80).optional().or(z.literal("")),
+  accountName: z.string().trim().max(120).optional().or(z.literal("")),
+  accountNumber: z.string().trim().regex(/^\d{10}$/, "10-digit NUBAN").optional().or(z.literal("")),
+  notes: z.string().trim().max(1000).optional().or(z.literal("")),
+});
+
+export const marketerApplySchema = registerSchema.omit({ referralCode: true, agentCode: true }).extend({
+  region: z.string().trim().max(80).optional().or(z.literal("")),
+  experience: z.string().trim().max(1000).optional().or(z.literal("")),
+});
+
+export const agentClientSchema = z.object({
+  firstName: z.string().trim().min(1).max(60),
+  lastName: z.string().trim().min(1).max(60),
+  email: z.string().trim().toLowerCase().email(),
+  phone,
+});
+
+export const jobSchema = z.object({
+  title: z.string().trim().min(3).max(120),
+  slug: z.string().trim().regex(/^[a-z0-9-]+$/),
+  department: z.string().trim().min(2).max(60),
+  location: z.string().trim().min(2).max(120),
+  type: z.enum(["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"]),
+  summary: z.string().trim().min(10).max(400),
+  description: z.string().trim().min(20).max(12000),
+  closesAt: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.date().optional()),
+  status: z.enum(["DRAFT", "OPEN", "CLOSED"]).default("DRAFT"),
+});
+
+export const jobApplicationSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.string().trim().toLowerCase().email(),
+  phone,
+  location: z.string().trim().max(120).optional().or(z.literal("")),
+  linkedin: z.string().trim().url().max(300).optional().or(z.literal("")),
+  coverNote: z.string().trim().max(4000).optional().or(z.literal("")),
+});
+
+export const onboardingSchema = z.object({
+  bankName: z.string().trim().min(2).max(80),
+  accountName: z.string().trim().min(2).max(120),
+  accountNumber: z.string().trim().regex(/^\d{10}$/, "Enter the 10-digit account number"),
+  region: z.string().trim().max(80).optional().or(z.literal("")),
+  acceptAgreement: z.preprocess((v) => v === true || v === "true" || v === "on", z.literal(true, { errorMap: () => ({ message: "Please accept the marketer agreement" }) })),
 });

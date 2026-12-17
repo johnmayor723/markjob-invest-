@@ -1,3 +1,4 @@
+import { requireStaff } from "@/lib/session";
 import { formatNaira } from "@markjob/shared";
 import { api } from "@/lib/api";
 import { getUser } from "@/lib/session";
@@ -8,6 +9,7 @@ interface Val { id: string; value: number; effectiveDate: string; note: string |
 interface EstateFull { id: string; name: string; propertyTypes: { id: string; name: string; kind: string }[] }
 
 export default async function Valuations() {
+  await requireStaff("valuations.manage");
   const user = await getUser();
   const [{ valuations }, { estates }] = await Promise.all([api<{ valuations: Val[] }>("/v1/admin/valuations"), api<{ estates: { id: string }[] }>("/v1/admin/estates")]);
   const full = await Promise.all(estates.map((e) => api<{ estate: EstateFull }>(`/v1/admin/estates/${e.id}`).then((r) => r.estate)));

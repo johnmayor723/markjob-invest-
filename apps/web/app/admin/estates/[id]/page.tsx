@@ -1,3 +1,4 @@
+import { requireStaff } from "@/lib/session";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatNaira } from "@markjob/shared";
@@ -11,6 +12,7 @@ interface PT { id: string; name: string; kind: string; price: number | null; ava
 interface PlotRow { id: string; number: number; sizeSqm: number; status: string; holdings: { id: string; user: { firstName: string; lastName: string } }[] }
 
 export default async function AdminEstate({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ plotStatus?: string; number?: string }> }) {
+  await requireStaff("estates.manage");
   const { id } = await params;
   const sp = await searchParams;
   const user = await getUser();

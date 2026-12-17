@@ -17,7 +17,7 @@ function expSoon(token?: string) {
 export async function middleware(req: NextRequest) {
   const at = req.cookies.get(AT_COOKIE)?.value;
   const rt = req.cookies.get(RT_COOKIE)?.value;
-  const protectedPath = /^\/(portal|admin)(\/|$)/.test(req.nextUrl.pathname);
+  const protectedPath = /^\/(portal|admin|agent)(\/|$)/.test(req.nextUrl.pathname);
 
   if (expSoon(at) && rt) {
     const r = await fetch(`${API_URL}/v1/auth/refresh`, {

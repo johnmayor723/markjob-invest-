@@ -4,15 +4,15 @@ import { z } from "zod";
 import { estateSchema, formBool, kycReviewSchema, milestoneUpdateSchema, updatePostSchema, valuationSchema } from "@markjob/shared";
 import { prisma } from "../db";
 import { HttpError, badRequest, notFound, parse, str } from "../lib/http";
-import { requireAuth, requireRole } from "../middleware/auth";
+import { requireAuth, requirePerm as P } from "../middleware/auth";
+import { logPlotEvent } from "../services/plots";
 import { absPath, relPath, uploader } from "../lib/upload";
 import { audit } from "../lib/audit";
 import { applySuccessfulPayment, cancelHolding, holdingInclude, markPaymentFailed, summarize } from "../services/holdings";
 import { publicUser } from "./auth";
 
 export const adminRouter = Router();
-adminRouter.use(requireAuth, requireRole("ADMIN", "STAFF"));
-const adminOnly = requireRole("ADMIN");
+adminRouter.use(requireAuth, P("dashboard.view"));
 
 function sendUpload(res: import("express").Response, rel: string | null | undefined) {
   if (!rel) throw notFound("No file");
@@ -21,7 +21,7 @@ function sendUpload(res: import("express").Response, rel: string | null | undefi
   res.sendFile(p);
 }
 
-adminRouter.get("/overview", async (_req, res) => {
+adminRouter.get("/overview", P("dashboard.view"), async (_req, res) => {
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const [collected, overdueLines, plotsSold, plotsTotal, kycPending, leads7, awaiting, recent] = await Promise.all([
@@ -48,7 +48,7 @@ adminRouter.get("/overview", async (_req, res) => {
 });
 
 /* Payments */
-adminRouter.get("/payments", async (req, res) => {
+adminRouter.get("/payments", P("payments.view"), async (req, res) => {
   const status = str(req.query.status);
   const payments = await prisma.payment.findMany({
     where: status ? { status: status as never } : {},
@@ -59,12 +59,12 @@ adminRouter.get("/payments", async (req, res) => {
   res.json({ payments });
 });
 
-adminRouter.get("/payments/:id/proof", async (req, res) => {
+adminRouter.get("/payments/:id/proof", P("payments.view"), async (req, res) => {
   const p = await prisma.payment.findUnique({ where: { id: req.params.id } });
   sendUpload(res, p?.proofFile);
 });
 
-adminRouter.post("/payments/:id/confirm", async (req, res) => {
+adminRouter.post("/payments/:id/confirm", P("payments.confirm"), async (req, res) => {
   const p = await prisma.payment.findUnique({ where: { id: req.params.id } });
   if (!p) throw notFound();
   if (p.status !== "AWAITING_CONFIRMATION") throw badRequest("Only bank transfers awaiting confirmation can be confirmed here");
@@ -73,7 +73,7 @@ adminRouter.post("/payments/:id/confirm", async (req, res) => {
   res.json({ ok: true });
 });
 
-adminRouter.post("/payments/:id/reject", async (req, res) => {
+adminRouter.post("/payments/:id/reject", P("payments.confirm"), async (req, res) => {
   const reason = z.object({ reason: z.string().trim().min(3).max(300) }).parse(req.body).reason;
   const p = await prisma.payment.findUnique({ where: { id: req.params.id } });
   if (!p || p.status !== "AWAITING_CONFIRMATION") throw badRequest("Nothing to reject");
@@ -83,7 +83,7 @@ adminRouter.post("/payments/:id/reject", async (req, res) => {
 });
 
 /* KYC */
-adminRouter.get("/kyc", async (req, res) => {
+adminRouter.get("/kyc", P("kyc.review"), async (req, res) => {
   const status = str(req.query.status) || "PENDING";
   const submissions = await prisma.kycSubmission.findMany({
     where: { status: status as never },
@@ -93,14 +93,14 @@ adminRouter.get("/kyc", async (req, res) => {
   res.json({ submissions });
 });
 
-adminRouter.get("/kyc/:id/:which", async (req, res) => {
+adminRouter.get("/kyc/:id/:which", P("kyc.review"), async (req, res) => {
   const s = await prisma.kycSubmission.findUnique({ where: { id: req.params.id } });
   if (!s) throw notFound();
   await audit(req.auth!.userId, "kyc.view_file", "KycSubmission", s.id);
   sendUpload(res, req.params.which === "selfie" ? s.selfieFile : s.idFile);
 });
 
-adminRouter.post("/kyc/:id/review", async (req, res) => {
+adminRouter.post("/kyc/:id/review", P("kyc.review"), async (req, res) => {
   const { decision, note } = parse(kycReviewSchema, req.body);
   const s = await prisma.kycSubmission.findUnique({ where: { id: req.params.id } });
   if (!s || s.status !== "PENDING") throw badRequest("This submission has already been reviewed");
@@ -114,20 +114,22 @@ adminRouter.post("/kyc/:id/review", async (req, res) => {
 });
 
 /* Investors */
-adminRouter.get("/investors", async (req, res) => {
+adminRouter.get("/investors", P("clients.view_all"), async (req, res) => {
   const q = str(req.query.q).trim();
   const users = await prisma.user.findMany({
     where: {
       role: "INVESTOR",
+      ...(str(req.query.sellerId) === "none" ? { assignedSellerId: null } : str(req.query.sellerId) ? { assignedSellerId: str(req.query.sellerId) } : {}),
       ...(q ? { OR: [{ email: { contains: q, mode: "insensitive" } }, { firstName: { contains: q, mode: "insensitive" } }, { lastName: { contains: q, mode: "insensitive" } }, { phone: { contains: q } }] } : {}),
     },
     orderBy: { createdAt: "desc" },
     take: 200,
-    include: { holdings: { where: { status: { not: "CANCELLED" } }, select: { totalPayable: true, amountPaid: true } } },
+    include: { holdings: { where: { status: { not: "CANCELLED" } }, select: { totalPayable: true, amountPaid: true } }, assignedSeller: { select: { id: true, firstName: true, lastName: true } } },
   });
   res.json({
     investors: users.map((u) => ({
       ...publicUser(u),
+      assignedSeller: u.assignedSeller,
       holdings: u.holdings.length,
       paid: u.holdings.reduce((s, h) => s + h.amountPaid, 0),
       balance: u.holdings.reduce((s, h) => s + h.totalPayable - h.amountPaid, 0),
@@ -135,34 +137,37 @@ adminRouter.get("/investors", async (req, res) => {
   });
 });
 
-adminRouter.get("/investors/:id", async (req, res) => {
-  const u = await prisma.user.findUnique({ where: { id: req.params.id } });
+adminRouter.get("/investors/:id", P("clients.view_all"), async (req, res) => {
+  const u = await prisma.user.findUnique({ where: { id: req.params.id }, include: { assignedSeller: { select: { id: true, firstName: true, lastName: true, sellerProfile: { select: { code: true, type: true } } } } } });
   if (!u) throw notFound();
   const [holdings, payments, kyc] = await Promise.all([
-    prisma.holding.findMany({ where: { userId: u.id }, include: holdingInclude, orderBy: { purchasedAt: "desc" } }),
+    prisma.holding.findMany({ where: { userId: u.id }, include: { ...holdingInclude, soldBy: { select: { id: true, firstName: true, lastName: true } } }, orderBy: { purchasedAt: "desc" } }),
     prisma.payment.findMany({ where: { userId: u.id }, orderBy: { createdAt: "desc" }, include: { holding: { select: { unitLabel: true } } } }),
     prisma.kycSubmission.findMany({ where: { userId: u.id }, orderBy: { createdAt: "desc" }, select: { id: true, idType: true, status: true, createdAt: true, reviewNote: true } }),
   ]);
-  res.json({ investor: publicUser(u), holdings: holdings.map(summarize), payments, kyc });
+  res.json({ investor: { ...publicUser(u), assignedSeller: u.assignedSeller }, holdings: holdings.map((h) => ({ ...summarize(h), soldBy: h.soldBy })), payments, kyc });
 });
 
-adminRouter.post("/holdings/:id/allocate", async (req, res) => {
+adminRouter.post("/holdings/:id/allocate", P("plots.update"), async (req, res) => {
   const h = await prisma.holding.findUnique({ where: { id: req.params.id } });
   if (!h) throw notFound();
   if (h.status !== "PAID") throw badRequest("Only fully paid properties can be allocated");
-  await prisma.holding.update({ where: { id: h.id }, data: { status: "ALLOCATED", allocatedAt: new Date() } });
+  await prisma.$transaction(async (tx) => {
+    await tx.holding.update({ where: { id: h.id }, data: { status: "ALLOCATED", allocatedAt: new Date() } });
+    if (h.plotId) await logPlotEvent(tx, { plotId: h.plotId, type: "ALLOCATED", holdingId: h.id, actorId: req.auth!.userId, note: `Allocated to the owner (${h.reference})` });
+  });
   await audit(req.auth!.userId, "holding.allocate", "Holding", h.id);
   res.json({ ok: true });
 });
 
-adminRouter.post("/holdings/:id/cancel", adminOnly, async (req, res) => {
-  await cancelHolding(req.params.id);
+adminRouter.post("/holdings/:id/cancel", P("plots.update"), async (req, res) => {
+  await cancelHolding(req.params.id, req.auth!.userId);
   await audit(req.auth!.userId, "holding.cancel", "Holding", req.params.id);
   res.json({ ok: true });
 });
 
 const docUpload = uploader("documents").single("file");
-adminRouter.post("/holdings/:id/documents", docUpload, async (req, res) => {
+adminRouter.post("/holdings/:id/documents", P("plots.update"), docUpload, async (req, res) => {
   const input = z.object({ kind: z.enum(["OFFER_LETTER", "CONTRACT", "RECEIPT", "SURVEY_PLAN", "DEED", "ALLOCATION_LETTER", "OTHER"]), title: z.string().trim().min(2).max(120) }).parse(req.body);
   const h = await prisma.holding.findUnique({ where: { id: req.params.id } });
   if (!h) throw notFound();
@@ -177,12 +182,12 @@ adminRouter.post("/holdings/:id/documents", docUpload, async (req, res) => {
 });
 
 /* Estates, property types, plans, plots */
-adminRouter.get("/estates", async (_req, res) => {
+adminRouter.get("/estates", P("plots.view"), async (_req, res) => {
   const estates = await prisma.estate.findMany({ orderBy: { createdAt: "asc" }, include: { _count: { select: { plots: true, holdings: true } } } });
   res.json({ estates });
 });
 
-adminRouter.get("/estates/:id", async (req, res) => {
+adminRouter.get("/estates/:id", P("plots.view"), async (req, res) => {
   const estate = await prisma.estate.findUnique({
     where: { id: req.params.id },
     include: {
@@ -195,14 +200,14 @@ adminRouter.get("/estates/:id", async (req, res) => {
   res.json({ estate, plotStats: Object.fromEntries(plotStats.map((p) => [p.status, p._count])) });
 });
 
-adminRouter.post("/estates", adminOnly, async (req, res) => {
+adminRouter.post("/estates", P("estates.manage"), async (req, res) => {
   const input = parse(estateSchema, req.body);
   const e = await prisma.estate.create({ data: { ...input, titleDocument: input.titleDocument || null, heroImage: input.heroImage || null } });
   await audit(req.auth!.userId, "estate.create", "Estate", e.id);
   res.status(201).json({ estate: e });
 });
 
-adminRouter.patch("/estates/:id", adminOnly, async (req, res) => {
+adminRouter.patch("/estates/:id", P("estates.manage"), async (req, res) => {
   const input = parse(estateSchema.partial(), req.body);
   const e = await prisma.estate.update({ where: { id: req.params.id }, data: input });
   await audit(req.auth!.userId, "estate.update", "Estate", e.id, input as never);
@@ -221,13 +226,13 @@ const ptSchema = z.object({
   sortOrder: z.coerce.number().int().optional(),
 });
 
-adminRouter.post("/estates/:id/property-types", adminOnly, async (req, res) => {
+adminRouter.post("/estates/:id/property-types", P("estates.manage"), async (req, res) => {
   const input = parse(ptSchema, req.body);
   const pt = await prisma.propertyType.create({ data: { ...input, estateId: req.params.id } });
   res.status(201).json({ propertyType: pt });
 });
 
-adminRouter.patch("/property-types/:id", adminOnly, async (req, res) => {
+adminRouter.patch("/property-types/:id", P("estates.manage"), async (req, res) => {
   const input = parse(ptSchema.partial(), req.body);
   const pt = await prisma.propertyType.update({ where: { id: req.params.id }, data: input });
   await audit(req.auth!.userId, "propertyType.update", "PropertyType", pt.id, input as never);
@@ -242,17 +247,17 @@ const planSchema = z.object({
   active: formBool.optional(),
 });
 
-adminRouter.post("/estates/:id/plans", adminOnly, async (req, res) => {
+adminRouter.post("/estates/:id/plans", P("estates.manage"), async (req, res) => {
   const plan = await prisma.paymentPlan.create({ data: { ...parse(planSchema, req.body), estateId: req.params.id } });
   res.status(201).json({ plan });
 });
 
-adminRouter.patch("/plans/:id", adminOnly, async (req, res) => {
+adminRouter.patch("/plans/:id", P("estates.manage"), async (req, res) => {
   const plan = await prisma.paymentPlan.update({ where: { id: req.params.id }, data: parse(planSchema.partial(), req.body) });
   res.json({ plan });
 });
 
-adminRouter.get("/estates/:id/plots", async (req, res) => {
+adminRouter.get("/estates/:id/plots", P("plots.view"), async (req, res) => {
   const status = str(req.query.status);
   const q = Number(str(req.query.number)) || undefined;
   const plots = await prisma.plot.findMany({
@@ -263,17 +268,24 @@ adminRouter.get("/estates/:id/plots", async (req, res) => {
   res.json({ plots });
 });
 
-adminRouter.patch("/plots/:id", async (req, res) => {
+adminRouter.patch("/plots/:id", P("plots.update"), async (req, res) => {
   const { status } = z.object({ status: z.enum(["AVAILABLE", "RESERVED", "SOLD"]) }).parse(req.body);
   const active = await prisma.holding.count({ where: { plotId: req.params.id, status: { not: "CANCELLED" } } });
   if (active && status === "AVAILABLE") throw badRequest("This plot belongs to an investor. Cancel their purchase first.");
-  const plot = await prisma.plot.update({ where: { id: req.params.id }, data: { status } });
+  const before = await prisma.plot.findUnique({ where: { id: req.params.id } });
+  if (!before) throw notFound();
+  const note = z.object({ note: z.string().trim().max(300).optional() }).parse(req.body).note;
+  const plot = await prisma.$transaction(async (tx) => {
+    const p = await tx.plot.update({ where: { id: before.id }, data: { status } });
+    if (before.status !== status) await logPlotEvent(tx, { plotId: p.id, type: "STATUS_CHANGED", fromStatus: before.status, toStatus: status, actorId: req.auth!.userId, note: note || "Status changed by staff" });
+    return p;
+  });
   await audit(req.auth!.userId, "plot.status", "Plot", plot.id, { status });
   res.json({ plot });
 });
 
 /* Valuations */
-adminRouter.get("/valuations", async (req, res) => {
+adminRouter.get("/valuations", P("valuations.manage"), async (req, res) => {
   const ptId = str(req.query.propertyTypeId);
   const valuations = await prisma.valuation.findMany({
     where: ptId ? { propertyTypeId: ptId } : {},
@@ -285,7 +297,7 @@ adminRouter.get("/valuations", async (req, res) => {
 });
 
 const valUpload = uploader("valuations").single("report");
-adminRouter.post("/valuations", adminOnly, valUpload, async (req, res) => {
+adminRouter.post("/valuations", P("valuations.manage"), valUpload, async (req, res) => {
   const input = parse(valuationSchema, req.body);
   const pt = await prisma.propertyType.findUnique({ where: { id: input.propertyTypeId } });
   if (!pt) throw notFound("Property type not found");
@@ -298,13 +310,13 @@ adminRouter.post("/valuations", adminOnly, valUpload, async (req, res) => {
 });
 
 /* Construction progress */
-adminRouter.post("/property-types/:id/milestones", async (req, res) => {
+adminRouter.post("/property-types/:id/milestones", P("updates.post"), async (req, res) => {
   const input = z.object({ name: z.string().trim().min(2).max(80), sortOrder: z.coerce.number().int() }).parse(req.body);
   const m = await prisma.milestone.create({ data: { ...input, propertyTypeId: req.params.id } });
   res.status(201).json({ milestone: m });
 });
 
-adminRouter.patch("/milestones/:id", async (req, res) => {
+adminRouter.patch("/milestones/:id", P("updates.post"), async (req, res) => {
   const { status } = parse(milestoneUpdateSchema, req.body);
   const m = await prisma.milestone.update({ where: { id: req.params.id }, data: { status, completedAt: status === "DONE" ? new Date() : null } });
   await audit(req.auth!.userId, "milestone.update", "Milestone", m.id, { status });
@@ -312,7 +324,7 @@ adminRouter.patch("/milestones/:id", async (req, res) => {
 });
 
 const photoUpload = uploader("updates").array("photos", 6);
-adminRouter.post("/updates", photoUpload, async (req, res) => {
+adminRouter.post("/updates", P("updates.post"), photoUpload, async (req, res) => {
   const input = parse(updatePostSchema, req.body);
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
   if (files.some((f) => f.mimetype === "application/pdf")) throw badRequest("Site photos must be images");
@@ -323,19 +335,19 @@ adminRouter.post("/updates", photoUpload, async (req, res) => {
   res.status(201).json({ update: u });
 });
 
-adminRouter.get("/updates", async (_req, res) => {
+adminRouter.get("/updates", P("updates.post"), async (_req, res) => {
   const updates = await prisma.constructionUpdate.findMany({ orderBy: { publishedAt: "desc" }, take: 50, include: { estate: { select: { name: true } }, propertyType: { select: { name: true } } } });
   res.json({ updates });
 });
 
-adminRouter.delete("/updates/:id", async (req, res) => {
+adminRouter.delete("/updates/:id", P("updates.post"), async (req, res) => {
   await prisma.constructionUpdate.delete({ where: { id: req.params.id } });
   await audit(req.auth!.userId, "update.delete", "ConstructionUpdate", req.params.id);
   res.status(204).end();
 });
 
 /* Leads and site visits */
-adminRouter.get("/leads", async (_req, res) => {
+adminRouter.get("/leads", P("leads.manage"), async (_req, res) => {
   const [leads, visits] = await Promise.all([
     prisma.lead.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { estate: { select: { name: true } } } }),
     prisma.siteVisit.findMany({ orderBy: { preferredDate: "asc" }, take: 200, include: { estate: { select: { name: true } } } }),
@@ -344,22 +356,22 @@ adminRouter.get("/leads", async (_req, res) => {
 });
 
 const leadStatus = z.object({ status: z.enum(["NEW", "CONTACTED", "CLOSED"]) });
-adminRouter.patch("/leads/:id", async (req, res) => {
+adminRouter.patch("/leads/:id", P("leads.manage"), async (req, res) => {
   res.json({ lead: await prisma.lead.update({ where: { id: req.params.id }, data: parse(leadStatus, req.body) }) });
 });
-adminRouter.patch("/site-visits/:id", async (req, res) => {
+adminRouter.patch("/site-visits/:id", P("leads.manage"), async (req, res) => {
   res.json({ visit: await prisma.siteVisit.update({ where: { id: req.params.id }, data: parse(leadStatus, req.body) }) });
 });
 
 /* Referral rewards */
-adminRouter.get("/rewards", async (_req, res) => {
+adminRouter.get("/rewards", P("commissions.view_all"), async (_req, res) => {
   const rewards = await prisma.referralReward.findMany({
     orderBy: { createdAt: "desc" },
     include: { referrer: { select: { firstName: true, lastName: true, email: true } }, referee: { select: { firstName: true, lastName: true } } },
   });
   res.json({ rewards });
 });
-adminRouter.post("/rewards/:id/paid", adminOnly, async (req, res) => {
+adminRouter.post("/rewards/:id/paid", P("commissions.pay"), async (req, res) => {
   await prisma.referralReward.update({ where: { id: req.params.id }, data: { status: "PAID" } });
   await audit(req.auth!.userId, "reward.paid", "ReferralReward", req.params.id);
   res.json({ ok: true });
@@ -374,12 +386,12 @@ const postSchema = z.object({
   body: z.string().trim().min(10).max(40000),
   published: formBool.default(false),
 });
-adminRouter.get("/posts", async (_req, res) => res.json({ posts: await prisma.post.findMany({ orderBy: { createdAt: "desc" } }) }));
-adminRouter.post("/posts", async (req, res) => {
+adminRouter.get("/posts", P("updates.post"), async (_req, res) => res.json({ posts: await prisma.post.findMany({ orderBy: { createdAt: "desc" } }) }));
+adminRouter.post("/posts", P("updates.post"), async (req, res) => {
   const input = parse(postSchema, req.body);
   res.status(201).json({ post: await prisma.post.create({ data: { ...input, publishedAt: input.published ? new Date() : null } }) });
 });
-adminRouter.patch("/posts/:id", async (req, res) => {
+adminRouter.patch("/posts/:id", P("updates.post"), async (req, res) => {
   const input = parse(postSchema.partial(), req.body);
   const before = await prisma.post.findUnique({ where: { id: req.params.id } });
   if (!before) throw notFound();
@@ -387,12 +399,12 @@ adminRouter.patch("/posts/:id", async (req, res) => {
 });
 
 /* Staff */
-adminRouter.get("/staff", adminOnly, async (_req, res) => {
-  const staff = await prisma.user.findMany({ where: { role: { in: ["ADMIN", "STAFF"] } }, orderBy: { createdAt: "asc" } });
+adminRouter.get("/staff", P("staff.manage"), async (_req, res) => {
+  const staff = await prisma.user.findMany({ where: { role: { in: ["ADMIN", "MANAGER", "STAFF"] } }, orderBy: { createdAt: "asc" } });
   res.json({ staff: staff.map(publicUser) });
 });
-adminRouter.post("/staff", adminOnly, async (req, res) => {
-  const { email, role } = z.object({ email: z.string().email().toLowerCase(), role: z.enum(["INVESTOR", "STAFF", "ADMIN"]) }).parse(req.body);
+adminRouter.post("/staff", P("staff.manage"), async (req, res) => {
+  const { email, role } = z.object({ email: z.string().email().toLowerCase(), role: z.enum(["INVESTOR", "STAFF", "MANAGER", "ADMIN"]) }).parse(req.body);
   const u = await prisma.user.findUnique({ where: { email } });
   if (!u) throw notFound("No account with that email. Ask them to sign up first.");
   if (u.id === req.auth!.userId) throw badRequest("You can't change your own role");
@@ -402,7 +414,7 @@ adminRouter.post("/staff", adminOnly, async (req, res) => {
   res.json({ ok: true });
 });
 
-adminRouter.get("/audit", adminOnly, async (_req, res) => {
+adminRouter.get("/audit", P("audit.view"), async (_req, res) => {
   const logs = await prisma.auditLog.findMany({ orderBy: { createdAt: "desc" }, take: 200, include: { actor: { select: { firstName: true, lastName: true } } } });
   res.json({ logs });
 });

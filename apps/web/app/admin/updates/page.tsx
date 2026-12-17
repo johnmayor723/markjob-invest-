@@ -1,3 +1,4 @@
+import { requireStaff } from "@/lib/session";
 import { api } from "@/lib/api";
 import { ActionButton, ApiForm } from "@/components/AdminActions";
 import type { Update } from "@/lib/types";
@@ -6,6 +7,7 @@ import { fmtDate } from "@/lib/format";
 interface EstateFull { id: string; name: string; propertyTypes: { id: string; name: string }[] }
 
 export default async function AdminUpdates() {
+  await requireStaff("updates.post");
   const [{ updates }, { estates }] = await Promise.all([api<{ updates: (Update & { id: string })[] }>("/v1/admin/updates"), api<{ estates: { id: string }[] }>("/v1/admin/estates")]);
   const full = await Promise.all(estates.map((e) => api<{ estate: EstateFull }>(`/v1/admin/estates/${e.id}`).then((r) => r.estate)));
   return (

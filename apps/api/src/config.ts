@@ -22,6 +22,9 @@ export const config = {
   paystackSecret: process.env.PAYSTACK_SECRET_KEY ?? "",
   uploadDir: path.resolve(process.env.UPLOAD_DIR ?? "./uploads"),
   referralReward: Number(process.env.REFERRAL_REWARD ?? 50000),
+  /** Default commission, % of each confirmed client payment. Placeholders until Markjob confirms its rates. */
+  marketerCommission: Number(process.env.MARKETER_COMMISSION_PERCENT ?? 10),
+  staffCommission: Number(process.env.STAFF_COMMISSION_PERCENT ?? 0),
 };
 
 if (config.isProd) {

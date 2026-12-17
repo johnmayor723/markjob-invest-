@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { HttpError, badRequest, notFound } from "../lib/http";
 import { makeReference } from "../lib/tokens";
 import { config } from "../config";
+import { logPlotEvent } from "./plots";
 
 type Tx = Prisma.TransactionClient;
 
@@ -104,8 +105,10 @@ function addMonths(d: Date, n: number) {
   return x;
 }
 
-export async function createHolding(userId: string, input: { propertyTypeId: string; planId: string; plotId?: string }) {
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+export async function createHolding(userId: string, input: { propertyTypeId: string; planId: string; plotId?: string }, actorId?: string) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { assignedSeller: { include: { sellerProfile: true } } } });
+  // The client's marketer is credited with the sale, if their account is active
+  const soldById = user.assignedSeller?.sellerProfile?.status === "ACTIVE" ? user.assignedSeller.id : null;
   if (user.kycStatus === "NONE" || user.kycStatus === "REJECTED") {
     throw new HttpError(403, "Please complete your identity check (KYC) before investing");
   }
@@ -139,6 +142,7 @@ export async function createHolding(userId: string, input: { propertyTypeId: str
         propertyTypeId: pt.id,
         plotId: plot?.id,
         planId: plan.id,
+        soldById,
         unitLabel,
         purchasePrice: price,
         totalPayable: total,
@@ -156,6 +160,9 @@ export async function createHolding(userId: string, input: { propertyTypeId: str
         },
       },
     });
+    if (plot) {
+      await logPlotEvent(tx, { plotId: plot.id, type: "RESERVED", fromStatus: "AVAILABLE", toStatus: "RESERVED", holdingId: holding.id, actorId: actorId ?? userId, note: `Reserved by ${user.firstName} ${user.lastName} (${holding.reference})`, data: { soldById, plan: plan.name, price } });
+    }
     return holding;
   });
 }
@@ -194,7 +201,25 @@ export async function applySuccessfulPayment(paymentId: string, extra: Prisma.Pa
     if (amountPaid >= holding.totalPayable) status = "PAID";
     else if (depositPaid && status === "PENDING_DEPOSIT") status = "PAYING";
     await tx.holding.update({ where: { id: holding.id }, data: { amountPaid, status } });
-    if (holding.plotId && depositPaid) await tx.plot.update({ where: { id: holding.plotId }, data: { status: "SOLD" } });
+    if (holding.plotId && depositPaid) {
+      const plot = await tx.plot.findUniqueOrThrow({ where: { id: holding.plotId } });
+      if (plot.status !== "SOLD") {
+        await tx.plot.update({ where: { id: plot.id }, data: { status: "SOLD" } });
+        await logPlotEvent(tx, { plotId: plot.id, type: "DEPOSIT_PAID", fromStatus: plot.status, toStatus: "SOLD", holdingId: holding.id, note: `Deposit paid (${pay.reference}). Plot sold.` });
+      }
+      if (status === "PAID" && holding.status !== "PAID") {
+        await logPlotEvent(tx, { plotId: plot.id, type: "FULLY_PAID", holdingId: holding.id, note: `Paid in full (${pay.reference})` });
+      }
+    }
+    // Commission for the marketer or staff member credited with this sale
+    if (holding.soldById) {
+      const profile = await tx.sellerProfile.findUnique({ where: { userId: holding.soldById } });
+      if (profile && profile.commissionRate > 0) {
+        await tx.commission.create({
+          data: { sellerId: holding.soldById, holdingId: holding.id, paymentId: pay.id, baseAmount: pay.amount, rate: profile.commissionRate, amount: Math.round((pay.amount * profile.commissionRate) / 100) },
+        });
+      }
+    }
     if (status === "PAID") {
       await tx.document.updateMany({ where: { holdingId: holding.id, status: "AWAITING_FULL_PAYMENT" }, data: { status: "AVAILABLE" } });
     }
@@ -218,12 +243,15 @@ export async function markPaymentFailed(paymentId: string, reason: string) {
 }
 
 /** Releases the plot if a holding is cancelled before the deposit lands. */
-export async function cancelHolding(holdingId: string) {
+export async function cancelHolding(holdingId: string, actorId?: string) {
   await prisma.$transaction(async (tx) => {
     const h = await tx.holding.findUniqueOrThrow({ where: { id: holdingId } });
     if (h.amountPaid > 0) throw badRequest("This purchase has payments on it and can't be cancelled here");
     await tx.holding.update({ where: { id: h.id }, data: { status: "CANCELLED" } });
-    if (h.plotId) await tx.plot.update({ where: { id: h.plotId }, data: { status: "AVAILABLE" } });
+    if (h.plotId) {
+      await tx.plot.update({ where: { id: h.plotId }, data: { status: "AVAILABLE" } });
+      await logPlotEvent(tx, { plotId: h.plotId, type: "RELEASED", fromStatus: "RESERVED", toStatus: "AVAILABLE", holdingId: h.id, actorId, note: actorId ? `Purchase ${h.reference} cancelled` : `Reservation ${h.reference} expired without a deposit` });
+    }
   });
 }
 

@@ -1,4 +1,4 @@
-export const ROLES = ["INVESTOR", "STAFF", "ADMIN"] as const;
+export const ROLES = ["INVESTOR", "MARKETER", "STAFF", "MANAGER", "ADMIN"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const KYC_STATUSES = ["NONE", "PENDING", "APPROVED", "REJECTED"] as const;
@@ -28,6 +28,23 @@ export const LABELS: Record<string, string> = {
   PAID: "Fully paid",
   ALLOCATED: "Allocated",
   CANCELLED: "Cancelled",
+  ACTIVE: "Active",
+  SUSPENDED: "Suspended",
+  VOID: "Void",
+  INDEPENDENT: "Independent marketer",
+  DRAFT: "Draft",
+  OPEN: "Open",
+  CLOSED: "Closed",
+  FULL_TIME: "Full-time",
+  PART_TIME: "Part-time",
+  CONTRACT: "Contract",
+  INTERNSHIP: "Internship",
+  RECEIVED: "Received",
+  SHORTLISTED: "Shortlisted",
+  INTERVIEW: "Interview",
+  OFFER: "Offer",
+  HIRED: "Hired",
+  STAFF: "Staff",
   PLANNED: "Planned",
   OFF_PLAN: "Off-plan · selling now",
   UNDER_CONSTRUCTION: "Under construction",

@@ -1,3 +1,4 @@
+import { requireStaff } from "@/lib/session";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { Status } from "@/components/Status";
@@ -5,6 +6,7 @@ import { getUser } from "@/lib/session";
 import { ApiForm } from "@/components/AdminActions";
 
 export default async function AdminEstates() {
+  await requireStaff("estates.manage");
   const user = await getUser();
   const { estates } = await api<{ estates: { id: string; slug: string; name: string; location: string; status: string; published: boolean; _count: { plots: number; holdings: number } }[] }>("/v1/admin/estates");
   return (
