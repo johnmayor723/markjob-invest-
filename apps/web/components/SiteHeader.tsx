@@ -26,9 +26,9 @@ export async function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-2 lg:ml-0">
           <Link href={account ?? "/login"} className="inline-flex min-h-11 items-center px-1 font-semibold text-white no-underline sm:hidden">{account ? "Account" : "Login"}</Link>
-          <Link href={account ?? "/login"} className="btn-ghost-light hidden sm:inline-flex">{account ? "My account" : "Investor login"}</Link>
+          <Link href={account ?? "/login"} className="btn-ghost-light hidden sm:inline-flex">{account ? "My account" : "Login"}</Link>
           <Link href="/estates/heirs-garden" className="btn-primary hidden md:inline-flex">Invest now</Link>
-          <MobileMenu items={[...nav, [account ?? "/login", account ? "My account" : "Investor login"], ["/estates/heirs-garden", "Invest now"]]} />
+          <MobileMenu items={[...nav, [account ?? "/login", account ? "My account" : "Login"], ["/estates/heirs-garden", "Invest now"]]} />
         </div>
       </div>
     </header>

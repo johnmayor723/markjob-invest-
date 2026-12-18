@@ -9,6 +9,7 @@ const links = [
   ["/register", "Open an investor account"],
   ["/marketers", "Become a Markjob marketer"],
   ["/careers", "Careers"],
+  ["/login", "Staff login"],
 ];
 
 export function SiteFooter() {
