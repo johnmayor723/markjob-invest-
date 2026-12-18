@@ -4,7 +4,7 @@ import { SITE_URL } from "@/lib/config";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "Markjob Invest · Own land you can watch grow", template: "%s · Markjob Invest" },
+  title: { default: "Markjob Real Estate: own land you can watch grow", template: "%s | Markjob Real Estate" },
   description: "Buy into documented estates on the Lagos–Badagry Expressway, pay in instalments, and track your balance, value and construction progress from one account.",
   openGraph: { siteName: "Markjob Real Estate", images: ["/img/gate.jpg"], locale: "en_NG", type: "website" },
 };

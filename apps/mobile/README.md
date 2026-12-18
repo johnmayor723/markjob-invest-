@@ -1,4 +1,4 @@
-# Markjob Invest mobile app
+# Markjob Real Estate mobile app
 
 React Native app (Expo SDK 58, Expo Router) for Android and iOS. It uses the same API as the website (`apps/api`).
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getUser } from "@/lib/session";
 import { Logo } from "./Logo";
+import { MobileMenu } from "./MobileMenu";
 
 const nav = [
   ["/estates", "Estates"],
@@ -15,23 +16,18 @@ export async function SiteHeader() {
   const user = await getUser();
   const account = user ? (user.role === "INVESTOR" ? "/portal" : "/admin") : null;
   return (
-    <header className="bg-forest text-white">
-      <div className="container-x flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
-        <Logo />
-        <nav aria-label="Main" className="order-3 -mx-3 flex w-full gap-1 overflow-x-auto text-[15px] lg:order-none lg:mx-0 lg:ml-auto lg:w-auto">
+    <header className="relative z-40 bg-forest text-white">
+      <div className="container-x flex items-center gap-x-6 py-4">
+        <Logo height={36} />
+        <nav aria-label="Main" className="ml-auto hidden gap-6 text-[15px] lg:flex">
           {nav.map(([href, label]) => (
-            <Link key={href} href={href} className="whitespace-nowrap rounded-lg px-3 py-2.5 text-white/90 no-underline hover:text-white">
-              {label}
-            </Link>
+            <Link key={href} href={href} className="whitespace-nowrap py-2.5 text-on-forest no-underline hover:text-white hover:underline">{label}</Link>
           ))}
         </nav>
         <div className="ml-auto flex gap-2 lg:ml-0">
-          {account ? (
-            <Link href={account} className="btn-ghost-light">My account</Link>
-          ) : (
-            <Link href="/login" className="btn-ghost-light">Investor login</Link>
-          )}
-          <Link href="/estates/heirs-garden" className="btn-primary hidden sm:inline-flex">Invest now</Link>
+          <Link href={account ?? "/login"} className="btn-ghost-light hidden sm:inline-flex">{account ? "My account" : "Investor login"}</Link>
+          <Link href="/estates/heirs-garden" className="btn-primary hidden md:inline-flex">Invest now</Link>
+          <MobileMenu items={[...nav, [account ?? "/login", account ? "My account" : "Investor login"], ["/estates/heirs-garden", "Invest now"]]} />
         </div>
       </div>
     </header>

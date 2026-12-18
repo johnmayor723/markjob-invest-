@@ -9,14 +9,14 @@ export const revalidate = 300;
 export default async function Blog() {
   const { posts } = await api<{ posts: { slug: string; title: string; category: string; excerpt: string; publishedAt: string }[] }>("/v1/posts", { auth: false });
   return (
-    <div className="container-x max-w-[880px] py-14">
-      <h1 className="text-[40px] font-extrabold text-forest">Guides for land buyers</h1>
-      <div className="mt-8 flex flex-col gap-4">
+    <div className="container-x py-14 lg:py-20 lg:pb-28">
+      <h1 className="text-forest">Guides for land buyers</h1>
+      <div className="rows mt-12">
         {posts.map((p) => (
-          <Link key={p.slug} href={`/blog/${p.slug}`} className="card p-6 text-ink no-underline hover:border-teal">
-            <p className="text-sm text-muted">{p.category} · {fmtDate(p.publishedAt)}</p>
-            <h2 className="mt-1 text-xl font-bold text-forest">{p.title}</h2>
-            <p className="mt-2 text-[15px] text-muted">{p.excerpt}</p>
+          <Link key={p.slug} href={`/blog/${p.slug}`} className="group grid gap-x-8 gap-y-2 py-7 text-ink no-underline md:grid-cols-12">
+            <p className="order-last text-sm leading-6 text-muted md:order-none md:col-span-2">{p.category}<br />{fmtDate(p.publishedAt)}</p>
+            <h2 className="h-item text-forest group-hover:underline md:col-span-5">{p.title}</h2>
+            <p className="text-[17px] leading-relaxed text-muted md:col-span-5">{p.excerpt}</p>
           </Link>
         ))}
       </div>

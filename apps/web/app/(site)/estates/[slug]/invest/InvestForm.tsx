@@ -72,7 +72,7 @@ export function InvestForm({ estate, types, plans, sizes, initialType, initialPl
           <legend className="mb-3 text-lg font-bold text-forest">1. What would you like to buy?</legend>
           {types.map((t) => (
             <label key={t.id} className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 bg-white p-4 ${t.id === typeId ? "border-teal" : "border-line"}`}>
-              <span className="flex items-center gap-3"><input type="radio" name="type" checked={t.id === typeId} onChange={() => setTypeId(t.id)} className="h-5 w-5 accent-[#0d6b52]" />{t.name}</span>
+              <span className="flex items-center gap-3"><input type="radio" name="type" checked={t.id === typeId} onChange={() => setTypeId(t.id)} className="h-5 w-5 accent-teal-dark" />{t.name}</span>
               <span className="text-muted">{t.kind === "LAND" ? `${formatNaira(t.price!)} / m²` : formatNaira(t.price!)}</span>
             </label>
           ))}
@@ -112,7 +112,7 @@ export function InvestForm({ estate, types, plans, sizes, initialType, initialPl
             const s = price ? buildSchedule({ price, months: p.months, depositPercent: p.depositPercent, markupPercent: p.markupPercent }) : null;
             return (
               <label key={p.id} className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 bg-white p-4 ${p.id === planId ? "border-teal" : "border-line"}`}>
-                <span className="flex items-center gap-3"><input type="radio" name="plan" checked={p.id === planId} onChange={() => setPlanId(p.id)} className="h-5 w-5 accent-[#0d6b52]" />
+                <span className="flex items-center gap-3"><input type="radio" name="plan" checked={p.id === planId} onChange={() => setPlanId(p.id)} className="h-5 w-5 accent-teal-dark" />
                   <span><span className="font-semibold">{p.name}</span><br /><span className="text-sm text-muted">{p.months ? `${p.depositPercent}% now, then ${p.months} monthly payments` : "Pay in full today"}</span></span>
                 </span>
                 <span className="text-right font-semibold">{s ? (p.months ? `${formatNaira(s.lines[1].amount)}/mo` : formatNaira(s.total)) : "—"}</span>
@@ -125,7 +125,7 @@ export function InvestForm({ estate, types, plans, sizes, initialType, initialPl
       <aside className="card sticky top-6 flex min-w-0 flex-[1_1_300px] flex-col gap-4 p-6">
         <h2 className="text-lg font-bold text-forest">Your offer</h2>
         <dl className="flex flex-col gap-2 text-[15px]">
-          <div className="flex justify-between"><dt className="text-muted">Property</dt><dd className="text-right font-semibold">{isLand ? (plot ? `Plot ${plot.number} · ${plot.sizeSqm} m²` : "Choose a plot") : type.name}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted">Property</dt><dd className="text-right font-semibold">{isLand ? (plot ? `Plot ${plot.number}, ${plot.sizeSqm} m²` : "Choose a plot") : type.name}</dd></div>
           <div className="flex justify-between"><dt className="text-muted">Price</dt><dd className="font-semibold">{price ? formatNaira(price) : "—"}</dd></div>
           {schedule && plan && plan.months > 0 && <div className="flex justify-between"><dt className="text-muted">Total over {plan.months} months</dt><dd className="font-semibold">{formatNaira(schedule.total)}</dd></div>}
         </dl>
@@ -134,7 +134,7 @@ export function InvestForm({ estate, types, plans, sizes, initialType, initialPl
           <p className="font-display text-[30px] font-extrabold text-forest">{schedule ? formatNaira(schedule.lines[0].amount) : "—"}</p>
         </div>
         <label className="flex items-start gap-3 text-sm">
-          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[#0d6b52]" />
+          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-5 w-5 accent-teal-dark" />
           <span>I accept the offer terms. My plot is reserved once the first payment is made.</span>
         </label>
         {error && <p role="alert" className="error-text">{error}</p>}

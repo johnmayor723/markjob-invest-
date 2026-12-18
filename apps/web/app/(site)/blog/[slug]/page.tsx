@@ -16,10 +16,10 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   const d = await load((await params).slug);
   if (!d) notFound();
   return (
-    <article className="container-x max-w-[720px] py-14">
-      <p className="text-sm text-muted"><Link href="/blog" className="text-forest no-underline">Guides</Link> · {d.post.category} · {fmtDate(d.post.publishedAt)}</p>
-      <h1 className="mt-3 text-[36px] font-extrabold leading-tight text-forest">{d.post.title}</h1>
-      <div className="mt-6 text-[17px] leading-[1.75] text-[#2c3c34]">
+    <article className="container-x max-w-[800px] py-14 lg:py-20 lg:pb-28">
+      <p className="text-sm text-muted"><Link href="/blog" className="text-teal-dark">Guides</Link> / {d.post.category}, {fmtDate(d.post.publishedAt)}</p>
+      <h1 className="mt-4 text-forest">{d.post.title}</h1>
+      <div className="prose-copy mt-8">
         {d.post.body.split("\n\n").map((para, i) => <p key={i} className="mb-5">{para}</p>)}
       </div>
       <Link href="/estates/heirs-garden" className="btn-primary mt-4">See Heirs Garden</Link>

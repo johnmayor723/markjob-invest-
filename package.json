@@ -2,7 +2,7 @@
   "name": "markjob-invest",
   "private": true,
   "version": "0.1.0",
-  "description": "Markjob Invest: real estate investment platform (website, investor portal, admin, API)",
+  "description": "Markjob Real Estate: investment platform (website, investor portal, admin, API)",
   "workspaces": ["apps/api", "apps/web", "packages/shared"],
   "scripts": {
     "dev": "npm run dev --workspace apps/api & npm run dev --workspace apps/web",

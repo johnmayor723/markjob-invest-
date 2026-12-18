@@ -1,0 +1,94 @@
+/* Hallmark · page: multi · genre: modern-minimal · theme: brand (Markjob forest and teal) · shape: survey plan · nav: wordmark, links, two actions, forest bar · footer: address block on forest · job: choose a plot or book a visit · redesign: full · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: R, the hero map could carry more labels; only the two roads and the chosen plot are named */
+
+/* Public site only. The portal, admin and agent screens keep the tokens in globals.css. */
+.site {
+  --color-sand: #f2f6f3;
+  --color-sand-2: #e4ece7;
+  --color-line: #cbd7d0;
+  --color-muted: #4c5d54;
+  --color-prose: #2c3c34;
+  --color-on-forest: #d7e6df;
+  --color-on-forest-soft: #b9d3c9;
+  --color-forest-line: #2f5244;
+  --color-field: #6f8278;
+  --color-plot: #ffffff;
+  --color-held: #cddbd3;
+  --color-whatsapp: #25d366;
+  --color-teal-hover: #25c79e;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --radius-lg: 2px;
+  --radius-xl: 3px;
+  --radius-2xl: 3px;
+  --radius-3xl: 3px;
+  background: var(--color-sand);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+.site h1, .site h2, .site h3 { min-width: 0; overflow-wrap: break-word; text-wrap: balance; }
+.site h1, .site .h-section { font-stretch: 116%; font-weight: 700; letter-spacing: -0.02em; }
+.site h1 { font-size: clamp(2.25rem, 1.5rem + 2.6vw, 3.5rem); line-height: 1.05; }
+.site .h-hero { font-size: clamp(2.625rem, 1.3rem + 4.2vw, 4.75rem); line-height: 1; }
+.site .h-section { font-size: clamp(1.875rem, 1.3rem + 2vw, 2.875rem); line-height: 1.08; }
+.site .h-item { font-size: 1.375rem; font-weight: 650; line-height: 1.25; }
+.site .lead { font-size: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem); line-height: 1.5; }
+.site .prose-copy { max-width: 65ch; color: var(--color-prose); font-size: 1.0625rem; line-height: 1.7; }
+
+/* Controls */
+.site :is(.btn, .btn-primary, .btn-dark, .btn-outline, .btn-ghost-light) { border-radius: 3px; white-space: nowrap; text-decoration: none; }
+.site :is(.btn, .btn-primary, .btn-dark, .btn-outline, .btn-ghost-light):active { translate: 0 1px; }
+.site .btn-primary:hover:not(:disabled) { background: var(--color-teal-hover); }
+.site .btn-outline { border-color: var(--color-field); background: transparent; }
+.site .btn-outline:hover { border-color: var(--color-forest); background: var(--color-plot); }
+.site .input { border-color: var(--color-field); }
+.site .input:focus-visible { outline: 3px solid var(--color-teal-dark); outline-offset: 1px; }
+.site .chip { border-radius: 2px; }
+.site :focus-visible { outline: 3px solid var(--color-teal-dark); outline-offset: 2px; }
+.site .bg-forest :focus-visible { outline-color: var(--color-teal); }
+
+/* Ruled rows: the house list */
+.site .rows { border-top: 1px solid var(--color-forest); }
+.site .rows > * { border-bottom: 1px solid var(--color-line); }
+.site .tour-tab { display: block; padding: 1rem 0; color: var(--color-ink); font-size: 1.0625rem; text-decoration: none; }
+.site .tour-tab:hover { color: var(--color-teal-dark); }
+.site .tour-tab[aria-current] { color: var(--color-teal-dark); font-weight: 700; }
+.site .tour-tab[aria-current]::after { content: "Showing"; float: right; font-size: 0.875rem; font-weight: 500; }
+
+.site .faq summary { display: flex; cursor: pointer; justify-content: space-between; gap: 1.5rem; padding: 1.25rem 0; font-size: 1.125rem; font-weight: 650; list-style: none; }
+.site .faq summary::-webkit-details-marker { display: none; }
+.site .faq summary::after { content: "+"; font-size: 1.5rem; font-weight: 400; line-height: 1; }
+.site .faq[open] summary::after { content: "\2212"; }
+
+/* Phone menu */
+.site-menu > summary { list-style: none; cursor: pointer; }
+.site-menu > summary::-webkit-details-marker { display: none; }
+.site-menu nav { position: absolute; inset-inline: 0; top: 100%; z-index: 50; display: grid; padding: 0.5rem 1.25rem 1.5rem; background: var(--color-forest); border-top: 1px solid var(--color-forest-line); }
+.site-menu nav a { padding: 0.875rem 0; border-bottom: 1px solid var(--color-forest-line); color: var(--color-plot); font-size: 1.125rem; text-decoration: none; }
+
+/* The survey plan */
+.plan-map { display: block; width: 100%; height: auto; cursor: crosshair; }
+.plan-map path { stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.plan-free { fill: var(--color-plot); stroke: var(--color-teal-dark); stroke-width: 0.8; }
+.plan-held { fill: var(--color-held); stroke: var(--color-field); stroke-width: 0.8; }
+.plan-rough-on { pointer-events: none; fill: none; stroke: var(--color-teal-dark); stroke-width: 2.5; stroke-dasharray: 6 4; }
+.plan-road { fill: none; stroke: var(--color-field); stroke-width: 1.5; stroke-dasharray: 10 6; }
+.plan-label { fill: var(--color-muted); font-size: 21px; }
+.plan-block { pointer-events: none; animation: plan-rise 220ms cubic-bezier(0.32, 0.72, 0, 1); }
+.plan-walls { fill: var(--color-teal-dark); stroke: var(--color-forest); stroke-width: 1; }
+.plan-top { fill: var(--color-teal); stroke: var(--color-forest); stroke-width: 1.5; }
+.plan-block-held .plan-walls { fill: var(--color-field); }
+.plan-block-held .plan-top { fill: var(--color-held); }
+@keyframes plan-rise { from { transform: translateY(10px); } }
+.plan-read { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; margin-top: 1rem; }
+.plan-read p { min-width: 7.5rem; font-size: 0.9375rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.plan-field { display: flex; align-items: center; gap: 0.625rem; font-weight: 600; }
+.plan-field .input { width: 5rem; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 47.99rem) { .plan-label { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .plan-block { animation: none; }
+  .site :is(.btn, .btn-primary, .btn-dark, .btn-outline, .btn-ghost-light):active { translate: none; }
+}

@@ -14,9 +14,9 @@ const faqs = [
 
 export default function HowItWorks() {
   return (
-    <div className="container-x max-w-[880px] py-14">
-      <h1 className="text-[40px] font-extrabold text-forest">How investing works</h1>
-      <ol className="mt-8 flex flex-col gap-4">
+    <div className="container-x py-14 lg:py-20">
+      <h1 className="text-forest">How investing works</h1>
+      <ol className="rows mt-12">
         {[
           ["Open your investor account", "Sign up in a minute, then verify your ID."],
           ["Choose your plot or home", "Use the 3D estate map to pick a plot, or choose a house type."],
@@ -24,22 +24,25 @@ export default function HowItWorks() {
           ["Pay monthly, watch progress", "Your dashboard shows your balance, next payment, current value and photos from site."],
           ["Get your title documents", "Once fully paid, your survey plan and deed are released and your property is allocated."],
         ].map(([t, d], i) => (
-          <li key={t} className="card flex gap-5 p-6">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-mint font-display font-extrabold text-teal-dark">{i + 1}</span>
-            <div><h2 className="text-lg font-bold text-forest">{t}</h2><p className="mt-1 text-[15px] text-muted">{d}</p></div>
+          <li key={t} className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-4 gap-y-1 py-7 md:grid-cols-[4rem_minmax(0,5fr)_minmax(0,7fr)]">
+            <span className="h-item tabular-nums text-teal-dark">{i + 1}</span>
+            <h2 className="h-item text-forest">{t}</h2>
+            <p className="col-start-2 text-[17px] leading-relaxed text-muted md:col-start-3">{d}</p>
           </li>
         ))}
       </ol>
-      <h2 className="mb-4 mt-14 text-[30px] font-bold text-forest">Questions</h2>
-      <div className="flex flex-col gap-3">
+      <div className="mt-20 grid gap-8 lg:mt-32 lg:grid-cols-12">
+      <h2 className="h-section text-forest lg:col-span-4">Questions</h2>
+      <div className="rows lg:col-span-8">
         {faqs.map(([q, a]) => (
-          <details key={q} className="card p-5">
-            <summary className="cursor-pointer text-[17px] font-semibold text-forest">{q}</summary>
-            <p className="mt-3 text-[15px] leading-relaxed text-[#2c3c34]">{a}</p>
+          <details key={q} className="faq">
+            <summary className="text-forest">{q}</summary>
+            <p className="prose-copy pb-6">{a}</p>
           </details>
         ))}
       </div>
-      <div className="mt-10 flex flex-wrap gap-3"><Link href="/register" className="btn-primary">Open an account</Link><Link href="/contact" className="btn-outline">Talk to sales</Link></div>
+      </div>
+      <div className="mt-12 flex flex-wrap gap-3"><Link href="/register" className="btn-primary">Open an account</Link><Link href="/contact" className="btn-outline">Talk to sales</Link></div>
     </div>
   );
 }

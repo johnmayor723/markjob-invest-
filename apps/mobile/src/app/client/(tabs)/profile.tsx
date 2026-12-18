@@ -32,7 +32,7 @@ export default function Profile() {
         <T.label>Earn a reward when someone you refer makes their first payment.</T.label>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: C.sand, borderRadius: 10, padding: 12 }}>
           <Text style={{ fontFamily: F.bold, fontSize: 16, letterSpacing: 1 }}>{user.referralCode}</Text>
-          <Button title="Share" kind="outline" style={{ minHeight: 40 }} onPress={() => Share.share({ message: `Join me on Markjob Invest and use my code ${user.referralCode}: https://markjobestate.com/register?ref=${user.referralCode}` })} />
+          <Button title="Share" kind="outline" style={{ minHeight: 40 }} onPress={() => Share.share({ message: `Join me on Markjob Real Estate and use my code ${user.referralCode}: https://markjobestate.com/register?ref=${user.referralCode}` })} />
         </View>
       </Card>
       <Button title="Sign out" kind="outline" onPress={async () => { await signOut(); router.replace("/welcome"); }} />

@@ -2,39 +2,39 @@ import Image from "next/image";
 import Link from "next/link";
 import { CONTACT } from "@/lib/config";
 
+const links = [
+  ["/estates", "Estates"],
+  ["/how-it-works", "How investing works"],
+  ["/contact", "Book a site visit"],
+  ["/register", "Open an investor account"],
+  ["/marketers", "Become a Markjob marketer"],
+  ["/careers", "Careers"],
+];
+
 export function SiteFooter() {
   return (
-    <footer className="mt-24 bg-forest text-[#d7e6df]">
-      <div className="container-x grid gap-10 py-14 text-sm leading-7 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
+    <footer className="bg-forest text-on-forest">
+      <div className="container-x grid gap-12 py-16 text-[15px] leading-7 md:grid-cols-12">
+        <div className="md:col-span-4">
           <Image src="/img/logo-full.png" alt="Markjob Real Estate Ltd" width={149} height={96} />
-          <p className="mt-4">Land, homes and estates on the Lagos–Badagry Expressway.</p>
+          <p className="mt-5 max-w-[30ch]">Land, homes and estates on the Lagos–Badagry Expressway.</p>
+          <p className="mt-5">
+            {CONTACT.phones.map((p) => <a key={p} className="block w-fit py-1 text-white" href={`tel:${p.replace(/\s/g, "")}`}>{p}</a>)}
+            <a className="block w-fit py-1 text-white" href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
+          </p>
         </div>
-        <div>
+        <div className="md:col-span-4">
           <p className="font-semibold text-white">Head office</p>
-          <p>{CONTACT.head}</p>
-          <p className="mt-3 font-semibold text-white">Branch</p>
-          <p>{CONTACT.branch}</p>
+          <p className="max-w-[34ch]">{CONTACT.head}</p>
+          <p className="mt-5 font-semibold text-white">Branch</p>
+          <p className="max-w-[34ch]">{CONTACT.branch}</p>
         </div>
-        <div>
-          <p className="font-semibold text-white">Contact</p>
-          <p>{CONTACT.phones.join(" · ")}</p>
-          <p><a className="text-[#d7e6df]" href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a></p>
-        </div>
-        <div>
-          <p className="font-semibold text-white">Explore</p>
-          <ul>
-            <li><Link className="text-[#d7e6df]" href="/estates">Estates</Link></li>
-            <li><Link className="text-[#d7e6df]" href="/how-it-works">How investing works</Link></li>
-            <li><Link className="text-[#d7e6df]" href="/contact">Book a site visit</Link></li>
-            <li><Link className="text-[#d7e6df]" href="/register">Open an investor account</Link></li>
-            <li><Link className="text-[#d7e6df]" href="/marketers">Become a Markjob marketer</Link></li>
-            <li><Link className="text-[#d7e6df]" href="/careers">Careers</Link></li>
-          </ul>
-        </div>
+        <ul className="md:col-span-4">
+          {links.map(([href, label]) => <li key={href}><Link className="inline-block py-1 text-on-forest no-underline hover:underline" href={href}>{label}</Link></li>)}
+        </ul>
       </div>
-      <div className="border-t border-white/10">
-        <p className="container-x py-5 text-[13px] text-[#b9d3c9]">© {new Date().getFullYear()} Markjob Real Estate Ltd · {CONTACT.rc}</p>
+      <div className="container-x">
+        <p className="border-t border-forest-line py-5 text-sm text-on-forest-soft">© {new Date().getFullYear()} Markjob Real Estate Ltd, {CONTACT.rc}</p>
       </div>
     </footer>
   );

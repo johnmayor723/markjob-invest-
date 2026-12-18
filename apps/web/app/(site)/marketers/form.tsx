@@ -19,7 +19,7 @@ export function MarketerApplyForm() {
       <label className="field">Password<input name="password" type="password" required autoComplete="new-password" className="input" /><span className="text-sm font-normal text-muted">At least 8 characters</span><Err s={s} k="password" /></label>
       <label className="field">Where you sell (optional)<input name="region" defaultValue={v.region} className="input" placeholder="e.g. Lekki, Abuja, UK diaspora" /></label>
       <label className="field">Sales experience (optional)<textarea name="experience" rows={3} defaultValue={v.experience} className="input" placeholder="Property, insurance, banking…" /></label>
-      <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="terms" className="mt-0.5 h-5 w-5 accent-[#0d6b52]" /><span>I agree to Markjob&apos;s terms and privacy policy, and to being contacted about my application.</span></label>
+      <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="terms" className="mt-0.5 h-5 w-5 accent-teal-dark" /><span>I agree to Markjob&apos;s terms and privacy policy, and to being contacted about my application.</span></label>
       <Err s={s} k="terms" />
       {s.error && <p role="alert" className="error-text">{s.error}</p>}
       <button className="btn-primary py-3.5" disabled={pending}>{pending ? "Sending…" : "Apply and continue"}</button>

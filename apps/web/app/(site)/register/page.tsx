@@ -6,7 +6,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <div className="container-x flex justify-center py-16">
       <div className="card w-full max-w-[480px] p-8">
-        <h1 className="text-[30px] font-extrabold text-forest">Open an investor account</h1>
+        <h1 className="h-section text-forest">Open an investor account</h1>
         <p className="mb-6 mt-2 text-muted">Track every payment, your property&apos;s value and building progress.</p>
         <RegisterForm referral={sp.ref} next={sp.next} agent={sp.agent} />
       </div>

@@ -11,7 +11,7 @@ const get = (slug: string) => apiOrNull<{ job: Job }>(`/v1/careers/${encodeURICo
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const d = await get((await params).slug);
-  return d ? { title: `${d.job.title} · Careers`, description: d.job.summary } : { title: "Role not found" };
+  return d ? { title: `${d.job.title}, Careers`, description: d.job.summary } : { title: "Role not found" };
 }
 
 /** Plain-text description: blank lines split paragraphs, lines starting "- " become bullets. */
@@ -38,16 +38,16 @@ export default async function JobPage({ params }: { params: Promise<{ slug: stri
   if (!d) notFound();
   const j = d.job;
   return (
-    <div className="container-x grid gap-8 py-14 lg:grid-cols-[1fr_420px]">
+    <div className="container-x grid gap-12 py-14 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-20 lg:py-20">
       <article>
-        <p className="text-sm"><Link href="/careers" className="text-forest no-underline">← All roles</Link></p>
-        <h1 className="mt-3 text-[36px] font-extrabold leading-tight text-forest">{j.title}</h1>
-        <p className="mt-2 text-muted">{j.department} · {j.location} · {LABELS[j.type] ?? j.type}{j.closesAt ? ` · closes ${fmtDate(j.closesAt, "long")}` : ""}</p>
+        <p className="text-sm"><Link href="/careers" className="text-teal-dark">All roles</Link></p>
+        <h1 className="mt-4 text-forest">{j.title}</h1>
+        <p className="mt-2 text-muted">{j.department}, {j.location}<br />{LABELS[j.type] ?? j.type}{j.closesAt ? `, closes ${fmtDate(j.closesAt, "long")}` : ""}</p>
         <p className="mt-5 text-lg">{j.summary}</p>
-        <div className="mt-6"><Description text={j.description ?? ""} /></div>
+        <div className="prose-copy mt-6"><Description text={j.description ?? ""} /></div>
       </article>
       <aside className="card h-fit p-6">
-        <h2 className="text-xl font-extrabold text-forest">Apply for this role</h2>
+        <h2 className="h-item text-forest">Apply for this role</h2>
         <ApplyForm slug={j.slug} />
       </aside>
     </div>
