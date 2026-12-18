@@ -2,6 +2,7 @@
  * Seeds Markjob's real estate data (Heirs Garden plots from the surveyed layout) plus demo accounts.
  * Prices, payment plans and valuations marked DEMO are placeholders: replace them in the admin before launch.
  */
+import { blockNames, EXTRA_PRODUCTS, HEIRS_ASSET_TYPES } from "./heirs-asset-register";
 import fs from "node:fs";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
@@ -142,6 +143,28 @@ async function main() {
   ];
   for (const p of posts) {
     await prisma.post.upsert({ where: { slug: p.slug }, update: {}, create: { ...p, published: true, publishedAt: new Date() } });
+  }
+
+  // Asset register from the Heirs project budget: 112 blocks named after virtues, 344 units
+  for (const x of EXTRA_PRODUCTS) {
+    await prisma.propertyType.upsert({ where: { estateId_slug: { estateId: heirs.id, slug: x.slug } }, update: {}, create: { ...x, estateId: heirs.id, price: null, available: false } });
+  }
+  if (!(await prisma.assetType.count({ where: { estateId: heirs.id } }))) {
+    const names = blockNames();
+    for (const [i, t] of HEIRS_ASSET_TYPES.entries()) {
+      const product = await prisma.propertyType.findUniqueOrThrow({ where: { estateId_slug: { estateId: heirs.id, slug: t.product } } });
+      const at = await prisma.assetType.create({
+        data: { estateId: heirs.id, code: t.code, name: t.name, propertyTypeId: product.id, blockSuffix: t.blockSuffix, unitWord: t.unitWord, unitsPerBlock: t.unitsPerBlock, gfaPerBlock: t.gfaPerBlock, costPerSqm: t.costPerSqm, sortOrder: i },
+      });
+      for (const [b, name] of names[t.code].entries()) {
+        await prisma.block.create({
+          data: {
+            estateId: heirs.id, assetTypeId: at.id, name, code: `${t.code}-${String(b + 1).padStart(2, "0")}`, sortOrder: b,
+            units: { create: Array.from({ length: t.unitsPerBlock }, (_, n) => ({ estateId: heirs.id, number: n + 1 })) },
+          },
+        });
+      }
+    }
   }
 
   // Demo sales team: a manager, a staff seller, an active independent marketer and one still onboarding

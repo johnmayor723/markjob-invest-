@@ -23,7 +23,12 @@ export const PERMISSIONS = {
   "careers.manage": "Post job roles and review job applications",
   "staff.manage": "Change anyone's role",
   "audit.view": "See the audit log",
-  "sales.own": "Use the sales portal: own clients, sales and commission",
+  "sales.own": "Use the sales portal: own clients, sales and commission, and submit requests",
+  "assets.view": "See the asset register: building types, blocks and units",
+  "assets.status": "Change the status of a unit or plot, and rename blocks (MD only)",
+  "approvals.decide": "Approve, reject or query requests from staff and marketers",
+  "approvals.md": "Review approved transactions: mark reviewed, query or reverse",
+  "transactions.view_all": "See every sale and payment",
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -34,14 +39,14 @@ const all = Object.keys(PERMISSIONS) as Permission[];
 
 export const ROLE_PERMISSIONS: Record<AppRole, readonly Permission[]> = {
   ADMIN: all,
-  MANAGER: all.filter((p) => !["staff.manage", "estates.manage", "valuations.manage", "commissions.pay"].includes(p)),
-  STAFF: ["dashboard.view", "clients.view_all", "kyc.review", "payments.view", "plots.view", "updates.post", "leads.manage", "sales.own"],
-  MARKETER: ["sales.own"],
+  MANAGER: all.filter((p) => !["staff.manage", "estates.manage", "valuations.manage", "commissions.pay", "assets.status", "approvals.md"].includes(p)),
+  STAFF: ["dashboard.view", "clients.view_all", "kyc.review", "payments.view", "plots.view", "updates.post", "leads.manage", "sales.own", "assets.view"],
+  MARKETER: ["sales.own", "assets.view"],
   INVESTOR: [],
 };
 
 export const ROLE_LABELS: Record<AppRole, string> = {
-  ADMIN: "Admin",
+  ADMIN: "MD / Super admin",
   MANAGER: "Sales manager",
   STAFF: "Staff",
   MARKETER: "Independent marketer",

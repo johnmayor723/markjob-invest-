@@ -268,7 +268,7 @@ adminRouter.get("/estates/:id/plots", P("plots.view"), async (req, res) => {
   res.json({ plots });
 });
 
-adminRouter.patch("/plots/:id", P("plots.update"), async (req, res) => {
+adminRouter.patch("/plots/:id", P("assets.status"), async (req, res) => {
   const { status } = z.object({ status: z.enum(["AVAILABLE", "RESERVED", "SOLD"]) }).parse(req.body);
   const active = await prisma.holding.count({ where: { plotId: req.params.id, status: { not: "CANCELLED" } } });
   if (active && status === "AVAILABLE") throw badRequest("This plot belongs to an investor. Cancel their purchase first.");

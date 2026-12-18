@@ -1,5 +1,6 @@
 import { Router } from "express";
 import fs from "node:fs";
+import { readLink, signedLink } from "../lib/links";
 import { createHoldingSchema, kycSchema, profileSchema } from "@markjob/shared";
 import { prisma } from "../db";
 import { HttpError, badRequest, notFound, parse } from "../lib/http";
@@ -123,9 +124,34 @@ meRouter.get("/documents", async (req, res) => {
   res.json({ documents: documents.map(({ file, ...d }) => ({ ...d, hasFile: Boolean(file) })) });
 });
 
+/** A link that opens one document for 5 minutes without a session, for the phone app's browser. */
+meRouter.get("/documents/:id/link", async (req, res) => {
+  const d = await prisma.document.findFirst({ where: { id: req.params.id, userId: req.auth!.userId } });
+  if (!d) throw notFound("Document not found");
+  if (d.status !== "AVAILABLE") throw new HttpError(403, "This document is released once the property is fully paid");
+  res.json({ url: signedLink(req, "doc", { d: d.id, u: req.auth!.userId }) });
+});
+
 meRouter.get("/documents/:id/download", async (req, res) => {
+  await sendDocument(req.params.id, req.auth!.userId, res);
+});
+
+/** Opens a document from a signed link (mounted at /v1/files). */
+export const filesRouter = Router();
+filesRouter.get("/doc/:token", async (req, res) => {
+  const t = readLink<{ d: string; u: string }>("doc", req.params.token);
+  await sendDocument(t.d, t.u, res);
+});
+filesRouter.get("/proof/:token", async (req, res) => {
+  const t = readLink<{ p: string }>("proof", req.params.token);
+  const p = absPath(t.p);
+  if (!fs.existsSync(p)) throw notFound("File missing");
+  res.sendFile(p);
+});
+
+async function sendDocument(id: string, userId: string, res: import("express").Response) {
   const d = await prisma.document.findFirst({
-    where: { id: req.params.id, userId: req.auth!.userId },
+    where: { id, userId },
     include: { user: true, holding: { include: { plan: true, instalments: { orderBy: { seq: "asc" } } } } },
   });
   if (!d) throw notFound("Document not found");
@@ -138,7 +164,7 @@ meRouter.get("/documents/:id/download", async (req, res) => {
   }
   const payment = d.paymentId ? await prisma.payment.findUnique({ where: { id: d.paymentId } }) : null;
   res.type("html").send(renderDocument({ ...d, payment }));
-});
+}
 
 meRouter.get("/updates", async (req, res) => {
   const holdings = await prisma.holding.findMany({ where: { userId: req.auth!.userId, status: { not: "CANCELLED" } }, select: { estateId: true, propertyTypeId: true } });

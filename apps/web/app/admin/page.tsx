@@ -2,6 +2,8 @@ import Link from "next/link";
 import { formatNaira } from "@markjob/shared";
 import { api } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
+import { can } from "@markjob/shared";
+import { requireStaff } from "@/lib/session";
 
 interface Overview {
   collectedThisMonth: number; overdueAmount: number; overdueHoldings: number; plotsTaken: number; plotsTotal: number; kycPending: number; newLeads7d: number; paymentsAwaiting: number;
@@ -10,7 +12,10 @@ interface Overview {
 
 export default async function AdminHome({ searchParams }: { searchParams: Promise<{ denied?: string }> }) {
   const { denied } = await searchParams;
+  const me = await requireStaff();
   const o = await api<Overview>("/v1/admin/overview");
+  const isMd = can(me.role, "approvals.md");
+  const ap = can(me.role, "approvals.decide") ? await api<{ pending: number; awaitingMd: number; unreviewed: number; mdQueried: number }>("/v1/admin/approvals/summary") : null;
   const kpis: [string, string, string?, string?][] = [
     ["Collected this month", formatNaira(o.collectedThisMonth, { compact: true })],
     ["Overdue", `${formatNaira(o.overdueAmount, { compact: true })} · ${o.overdueHoldings}`, "text-danger", "/admin/investors"],
@@ -28,6 +33,18 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           return href ? <Link key={k} href={href} className="card p-4 no-underline hover:border-teal">{inner}</Link> : <div key={k} className="card p-4">{inner}</div>;
         })}
       </div>
+      {ap && (
+        <section aria-label="Approvals" className="grid gap-3 md:grid-cols-3">
+          {(isMd
+            ? [["Approved, waiting for your review", ap.unreviewed, "unreviewed"], ["Status changes for your approval", ap.awaitingMd, "md"], ["Requests waiting for a manager", ap.pending, "pending"]]
+            : [["Requests waiting for your decision", ap.pending, "pending"], ["Status changes with the MD", ap.awaitingMd, "md"], ["Open MD queries", ap.mdQueried, "md_queried"]]
+          ).map(([l, n, v]) => (
+            <Link key={v as string} href={`/admin/approvals?view=${v}`} className={`card flex items-center justify-between p-5 no-underline ${Number(n) > 0 ? "border-teal bg-mint" : ""}`}>
+              <span className="font-semibold text-ink">{l}</span><span className="font-display text-[28px] font-extrabold text-forest">{n}</span>
+            </Link>
+          ))}
+        </section>
+      )}
       {o.paymentsAwaiting > 0 && (
         <Link href="/admin/payments?status=AWAITING_CONFIRMATION" className="flex items-center justify-between rounded-2xl bg-amber-bg p-5 text-amber-ink no-underline">
           <span className="font-semibold">{o.paymentsAwaiting} bank {o.paymentsAwaiting === 1 ? "transfer needs" : "transfers need"} confirming</span><span className="font-bold">Review →</span>

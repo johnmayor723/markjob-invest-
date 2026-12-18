@@ -5,6 +5,7 @@ import { HttpError, badRequest, notFound } from "../lib/http";
 import { makeReference } from "../lib/tokens";
 import { config } from "../config";
 import { logPlotEvent } from "./plots";
+import { logUnitEvent, unitInclude, unitName } from "./assets";
 
 type Tx = Prisma.TransactionClient;
 
@@ -18,6 +19,7 @@ export const holdingInclude = {
     },
   },
   plot: { select: { id: true, number: true, sizeSqm: true } },
+  unit: { select: { id: true, number: true, status: true, block: { select: { id: true, name: true } } } },
   plan: { select: { id: true, name: true, months: true } },
   instalments: { orderBy: { seq: "asc" as const } },
 } satisfies Prisma.HoldingInclude;
@@ -105,16 +107,28 @@ function addMonths(d: Date, n: number) {
   return x;
 }
 
-export async function createHolding(userId: string, input: { propertyTypeId: string; planId: string; plotId?: string }, actorId?: string) {
+export interface OfficeSale {
+  /** Agreed price set by the seller and approved by a manager */
+  price?: number;
+  soldById: string | null;
+}
+
+export async function createHolding(
+  userId: string,
+  input: { propertyTypeId: string; planId: string; plotId?: string; unitId?: string },
+  actorId?: string,
+  office?: OfficeSale,
+) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { assignedSeller: { include: { sellerProfile: true } } } });
   // The client's marketer is credited with the sale, if their account is active
-  const soldById = user.assignedSeller?.sellerProfile?.status === "ACTIVE" ? user.assignedSeller.id : null;
-  if (user.kycStatus === "NONE" || user.kycStatus === "REJECTED") {
+  const soldById = office ? office.soldById : user.assignedSeller?.sellerProfile?.status === "ACTIVE" ? user.assignedSeller.id : null;
+  // Office sales are approved by a manager; the client can finish their ID check afterwards
+  if (!office && (user.kycStatus === "NONE" || user.kycStatus === "REJECTED")) {
     throw new HttpError(403, "Please complete your identity check (KYC) before investing");
   }
   const pt = await prisma.propertyType.findUnique({ where: { id: input.propertyTypeId }, include: { estate: true } });
-  if (!pt || !pt.available || !pt.estate.published) throw notFound("This property isn't available");
-  if (pt.price === null) throw badRequest("This property is priced on request. Please contact sales.");
+  if (!pt || (!office && (!pt.available || !pt.estate.published))) throw notFound("This property isn't available");
+  if (pt.price === null && !office?.price) throw badRequest("This property is priced on request. Please contact sales.");
   const plan = await prisma.paymentPlan.findFirst({ where: { id: input.planId, estateId: pt.estateId, active: true } });
   if (!plan) throw badRequest("Choose a payment plan");
 
@@ -130,10 +144,18 @@ export async function createHolding(userId: string, input: { propertyTypeId: str
       if (claimed.count !== 1) throw new HttpError(409, "That plot has just been taken. Please choose another.");
       plot = await tx.plot.findUniqueOrThrow({ where: { id: input.plotId }, select: { id: true, number: true, sizeSqm: true } });
     }
-    const price = priceFor(pt.kind, pt.price, plot?.sizeSqm)!;
+    let unit: { id: string; label: string } | null = null;
+    if (input.unitId) {
+      const claimed = await tx.unit.updateMany({ where: { id: input.unitId, estateId: pt.estateId, status: "AVAILABLE" }, data: { status: "RESERVED" } });
+      if (claimed.count !== 1) throw new HttpError(409, "That unit isn't available any more.");
+      const u = await tx.unit.findUniqueOrThrow({ where: { id: input.unitId }, include: unitInclude });
+      if (u.block.assetType.propertyTypeId !== pt.id) throw badRequest("That unit isn't this property type");
+      unit = { id: u.id, label: unitName(u) };
+    }
+    const price = office?.price ?? priceFor(pt.kind, pt.price, plot?.sizeSqm)!;
     const { total, lines } = buildSchedule({ price, months: plan.months, depositPercent: plan.depositPercent, markupPercent: plan.markupPercent });
     const now = new Date();
-    const unitLabel = plot ? `${pt.estate.name} · Plot ${plot.number} (${plot.sizeSqm} m²)` : `${pt.estate.name} · ${pt.name}`;
+    const unitLabel = plot ? `${pt.estate.name} · Plot ${plot.number} (${plot.sizeSqm} m²)` : unit ? `${pt.estate.name} · ${unit.label}` : `${pt.estate.name} · ${pt.name}`;
     const holding = await tx.holding.create({
       data: {
         reference: makeReference("MJH"),
@@ -143,6 +165,8 @@ export async function createHolding(userId: string, input: { propertyTypeId: str
         plotId: plot?.id,
         planId: plan.id,
         soldById,
+        unitId: unit?.id,
+        source: office ? "OFFICE" : "ONLINE",
         unitLabel,
         purchasePrice: price,
         totalPayable: total,
@@ -160,6 +184,7 @@ export async function createHolding(userId: string, input: { propertyTypeId: str
         },
       },
     });
+    if (unit) await logUnitEvent(tx, { unitId: unit.id, type: "RESERVED", fromStatus: "AVAILABLE", toStatus: "RESERVED", holdingId: holding.id, actorId: actorId ?? userId, note: `Reserved for ${user.firstName} ${user.lastName} (${holding.reference})` });
     if (plot) {
       await logPlotEvent(tx, { plotId: plot.id, type: "RESERVED", fromStatus: "AVAILABLE", toStatus: "RESERVED", holdingId: holding.id, actorId: actorId ?? userId, note: `Reserved by ${user.firstName} ${user.lastName} (${holding.reference})`, data: { soldById, plan: plan.name, price } });
     }
@@ -211,6 +236,14 @@ export async function applySuccessfulPayment(paymentId: string, extra: Prisma.Pa
         await logPlotEvent(tx, { plotId: plot.id, type: "FULLY_PAID", holdingId: holding.id, note: `Paid in full (${pay.reference})` });
       }
     }
+    if (holding.unitId && depositPaid) {
+      const u = await tx.unit.findUniqueOrThrow({ where: { id: holding.unitId } });
+      if (u.status === "RESERVED") {
+        await tx.unit.update({ where: { id: u.id }, data: { status: "SOLD" } });
+        await logUnitEvent(tx, { unitId: u.id, type: "DEPOSIT_PAID", fromStatus: "RESERVED", toStatus: "SOLD", holdingId: holding.id, note: `Deposit paid (${pay.reference}). Unit sold.` });
+      }
+      if (status === "PAID" && holding.status !== "PAID") await logUnitEvent(tx, { unitId: u.id, type: "FULLY_PAID", holdingId: holding.id, note: `Paid in full (${pay.reference})` });
+    }
     // Commission for the marketer or staff member credited with this sale
     if (holding.soldById) {
       const profile = await tx.sellerProfile.findUnique({ where: { userId: holding.soldById } });
@@ -252,6 +285,11 @@ export async function cancelHolding(holdingId: string, actorId?: string) {
       await tx.plot.update({ where: { id: h.plotId }, data: { status: "AVAILABLE" } });
       await logPlotEvent(tx, { plotId: h.plotId, type: "RELEASED", fromStatus: "RESERVED", toStatus: "AVAILABLE", holdingId: h.id, actorId, note: actorId ? `Purchase ${h.reference} cancelled` : `Reservation ${h.reference} expired without a deposit` });
     }
+    if (h.unitId) {
+      const u = await tx.unit.findUniqueOrThrow({ where: { id: h.unitId } });
+      await tx.unit.update({ where: { id: u.id }, data: { status: "AVAILABLE" } });
+      await logUnitEvent(tx, { unitId: u.id, type: "RELEASED", fromStatus: u.status, toStatus: "AVAILABLE", holdingId: h.id, actorId, note: `Purchase ${h.reference} cancelled` });
+    }
   });
 }
 
@@ -259,9 +297,59 @@ export async function cancelHolding(holdingId: string, actorId?: string) {
 export async function releaseStaleReservations(hours = 48) {
   const cutoff = new Date(Date.now() - hours * 3600_000);
   const stale = await prisma.holding.findMany({
-    where: { status: "PENDING_DEPOSIT", amountPaid: 0, createdAt: { lt: cutoff }, payments: { none: { status: { in: ["AWAITING_CONFIRMATION", "PENDING"] }, createdAt: { gte: cutoff } } } },
+    // Office sales were agreed in person and approved by a manager, so they aren't released automatically
+    where: { status: "PENDING_DEPOSIT", source: "ONLINE", amountPaid: 0, createdAt: { lt: cutoff }, payments: { none: { status: { in: ["AWAITING_CONFIRMATION", "PENDING"] }, createdAt: { gte: cutoff } } } },
     select: { id: true },
   });
   for (const h of stale) await cancelHolding(h.id).catch((e) => console.error("release", h.id, e));
   return stale.length;
+}
+
+/**
+ * Undo a confirmed payment (MD reversal): the payment is marked REVERSED, its commission voided,
+ * and the purchase's instalments and totals are rebuilt from the payments that remain.
+ */
+export async function reversePayment(paymentId: string, actorId: string, reason: string) {
+  await prisma.$transaction(async (tx: Tx) => {
+    const pay = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    if (pay.status !== "SUCCESS") throw badRequest("Only a confirmed payment can be reversed");
+    const holding = await tx.holding.findUniqueOrThrow({ where: { id: pay.holdingId }, include: { instalments: { orderBy: { seq: "asc" } } } });
+    if (holding.status === "ALLOCATED") throw badRequest("This property has already been allocated; reverse the allocation first");
+    await tx.payment.update({ where: { id: pay.id }, data: { status: "REVERSED", failureReason: `Reversed: ${reason}` } });
+    await tx.commission.updateMany({ where: { paymentId: pay.id }, data: { status: "VOID" } });
+    await tx.document.deleteMany({ where: { paymentId: pay.id, kind: "RECEIPT" } });
+
+    // Rebuild the schedule from the remaining confirmed payments, oldest first
+    const lines = holding.instalments.map((i) => ({ id: i.id, amount: i.amount, paidAmount: 0 }));
+    const remaining = await tx.payment.findMany({ where: { holdingId: holding.id, status: "SUCCESS" }, orderBy: { paidAt: "asc" } });
+    for (const p of remaining) {
+      for (const a of allocatePayment(lines, p.amount).applied) lines.find((l) => l.id === a.id)!.paidAmount += a.add;
+    }
+    for (const l of lines) {
+      await tx.instalment.update({ where: { id: l.id }, data: { paidAmount: l.paidAmount, status: l.paidAmount >= l.amount ? "PAID" : "DUE", paidAt: l.paidAmount >= l.amount ? undefined : null } });
+    }
+    const amountPaid = remaining.reduce((s, p) => s + p.amount, 0);
+    const deposit = lines[0];
+    const depositPaid = !deposit || deposit.paidAmount >= deposit.amount;
+    const status = amountPaid >= holding.totalPayable ? "PAID" : depositPaid && amountPaid > 0 ? "PAYING" : "PENDING_DEPOSIT";
+    await tx.holding.update({ where: { id: holding.id }, data: { amountPaid, status } });
+    if (status !== "PAID") await tx.document.updateMany({ where: { holdingId: holding.id, kind: { in: ["DEED", "SURVEY_PLAN", "ALLOCATION_LETTER"] } }, data: { status: "AWAITING_FULL_PAYMENT" } });
+    // Deposit no longer covered: the plot or unit goes back to reserved
+    if (!depositPaid) {
+      if (holding.plotId) {
+        const plot = await tx.plot.findUniqueOrThrow({ where: { id: holding.plotId } });
+        if (plot.status === "SOLD") {
+          await tx.plot.update({ where: { id: plot.id }, data: { status: "RESERVED" } });
+          await logPlotEvent(tx, { plotId: plot.id, type: "STATUS_CHANGED", fromStatus: "SOLD", toStatus: "RESERVED", holdingId: holding.id, actorId, note: `Payment ${pay.reference} reversed by the MD` });
+        }
+      }
+      if (holding.unitId) {
+        const u = await tx.unit.findUniqueOrThrow({ where: { id: holding.unitId } });
+        if (u.status === "SOLD") {
+          await tx.unit.update({ where: { id: u.id }, data: { status: "RESERVED" } });
+          await logUnitEvent(tx, { unitId: u.id, type: "PAYMENT_REVERSED", fromStatus: "SOLD", toStatus: "RESERVED", holdingId: holding.id, actorId, note: `Payment ${pay.reference} reversed by the MD` });
+        }
+      }
+    }
+  });
 }

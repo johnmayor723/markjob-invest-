@@ -1,0 +1,64 @@
+{
+  "expo": {
+    "name": "Markjob",
+    "slug": "markjob-invest",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.markjobestate.invest"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0D2E22",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.markjobestate.invest"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-secure-store",
+      "expo-video",
+      "expo-web-browser",
+      "expo-image",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/logo-full.png",
+          "imageWidth": 220,
+          "backgroundColor": "#0D2E22"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock Markjob with Face ID."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo of your ID or a payment receipt.",
+          "cameraPermission": "Take a photo of your ID or a payment receipt."
+        }
+      ],
+      "expo-asset"
+    ],
+    "scheme": "markjob",
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

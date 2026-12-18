@@ -8,13 +8,16 @@ import { requireAuth } from "../middleware/auth";
 import { sendMail } from "../lib/mailer";
 import { config } from "../config";
 import { audit } from "../lib/audit";
+import crypto from "node:crypto";
+import { z } from "zod";
+import { sendSms } from "../lib/sms";
 
 export const authRouter = Router();
 
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: config.env === "test" ? 1000 : 30, standardHeaders: true, legacyHeaders: false });
 authRouter.use(["/login", "/register", "/forgot-password", "/reset-password"], limiter);
 
-export const publicUser = (u: { id: string; email: string; phone: string; firstName: string; lastName: string; role: string; kycStatus: string; referralCode: string; address?: string | null; nextOfKinName?: string | null; nextOfKinPhone?: string | null; createdAt: Date }) => ({
+export const publicUser = (u: { id: string; email: string; phone: string; firstName: string; lastName: string; role: string; kycStatus: string; referralCode: string; address?: string | null; nextOfKinName?: string | null; nextOfKinPhone?: string | null; phoneVerifiedAt?: Date | null; createdAt: Date }) => ({
   id: u.id,
   email: u.email,
   phone: u.phone,
@@ -26,6 +29,7 @@ export const publicUser = (u: { id: string; email: string; phone: string; firstN
   address: u.address ?? null,
   nextOfKinName: u.nextOfKinName ?? null,
   nextOfKinPhone: u.nextOfKinPhone ?? null,
+  phoneVerified: Boolean(u.phoneVerifiedAt),
   createdAt: u.createdAt,
 });
 
@@ -68,6 +72,7 @@ authRouter.post("/login", async (req, res) => {
   const { email, password } = parse(loginSchema, req.body);
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user || !(await checkPassword(password, user.passwordHash))) throw new HttpError(401, "Email or password is wrong");
+  if (user.disabledAt) throw new HttpError(403, "This account has been closed. Please contact Markjob.");
   const sp = await prisma.sellerProfile.findUnique({ where: { userId: user.id }, select: { status: true } });
   if (sp?.status === "SUSPENDED") throw new HttpError(403, "This account is suspended. Please contact Markjob.");
   res.json({ user: publicUser(user), ...(await issueTokens(user)) });
@@ -106,6 +111,38 @@ authRouter.post("/reset-password", async (req, res) => {
     prisma.user.update({ where: { id: row.userId }, data: { passwordHash: await hashPassword(password) } }),
     prisma.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
     prisma.refreshToken.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+  ]);
+  res.json({ ok: true });
+});
+
+/** Sends a 6-digit code to the signed-in user's phone. Each code lasts 10 minutes; one new code a minute. */
+authRouter.post("/phone/send", requireAuth, async (req, res) => {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.auth!.userId } });
+  if (user.phoneVerifiedAt) return res.json({ ok: true, alreadyVerified: true });
+  const last = await prisma.phoneCode.findFirst({ where: { userId: user.id }, orderBy: { createdAt: "desc" } });
+  const wait = last ? 60 - Math.floor((Date.now() - last.createdAt.getTime()) / 1000) : 0;
+  if (wait > 0) throw new HttpError(429, `Please wait ${wait} seconds before asking for another code`);
+  const today = await prisma.phoneCode.count({ where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } } });
+  if (today >= 10) throw new HttpError(429, "Too many codes today. Try again tomorrow or contact Markjob.");
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+  await prisma.phoneCode.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } });
+  await prisma.phoneCode.create({ data: { userId: user.id, codeHash: sha256(`${user.id}:${code}`), expiresAt: new Date(Date.now() + 10 * 60_000) } });
+  await sendSms(user.phone, `Your Markjob code is ${code}. It expires in 10 minutes.`);
+  res.json({ ok: true, resendIn: 60, ...(config.env === "test" ? { code } : {}) });
+});
+
+authRouter.post("/phone/verify", requireAuth, async (req, res) => {
+  const { code } = z.object({ code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code") }).parse(req.body);
+  const row = await prisma.phoneCode.findFirst({ where: { userId: req.auth!.userId, usedAt: null }, orderBy: { createdAt: "desc" } });
+  if (!row || row.expiresAt < new Date()) throw new HttpError(400, "This code has expired. Ask for a new one.");
+  if (row.attempts >= 5) throw new HttpError(400, "Too many tries. Ask for a new code.");
+  if (row.codeHash !== sha256(`${req.auth!.userId}:${code}`)) {
+    await prisma.phoneCode.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
+    throw new HttpError(422, "That code isn't right", { code: ["Wrong code"] });
+  }
+  await prisma.$transaction([
+    prisma.phoneCode.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
+    prisma.user.update({ where: { id: req.auth!.userId }, data: { phoneVerifiedAt: new Date() } }),
   ]);
   res.json({ ok: true });
 });

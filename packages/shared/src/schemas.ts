@@ -59,6 +59,7 @@ export const createHoldingSchema = z.object({
   propertyTypeId: z.string().min(1),
   planId: z.string().min(1),
   plotId: z.string().optional(),
+  unitId: z.string().optional(),
 });
 
 export const initPaymentSchema = z.object({
@@ -169,3 +170,39 @@ export const onboardingSchema = z.object({
   region: z.string().trim().max(80).optional().or(z.literal("")),
   acceptAgreement: z.preprocess((v) => v === true || v === "true" || v === "on", z.literal(true, { errorMap: () => ({ message: "Please accept the marketer agreement" }) })),
 });
+
+export const UNIT_STATUSES = ["NOT_RELEASED", "AVAILABLE", "RESERVED", "SOLD", "ALLOCATED", "HANDED_OVER"] as const;
+const optStr = (max: number) => z.string().trim().max(max).optional().or(z.literal(""));
+const money = z.coerce.number().int("Whole naira only").positive("Enter an amount");
+
+/** Requests staff and marketers send for approval */
+export const submissionSchemas = {
+  NEW_CLIENT: agentClientSchema.extend({ address: optStr(300), note: optStr(1000) }),
+  NEW_SALE: z.object({
+    clientId: z.string().min(1, "Choose a client"),
+    target: z.enum(["UNIT", "PLOT"]),
+    unitId: optStr(40),
+    plotId: optStr(40),
+    planId: z.string().min(1, "Choose a payment plan"),
+    /** Agreed price in naira; required for building units, optional for land (defaults to list price) */
+    agreedPrice: z.preprocess((v) => (v === "" || v == null ? undefined : v), money.optional()),
+    note: optStr(1000),
+  }).refine((d) => (d.target === "UNIT" ? !!d.unitId : !!d.plotId), { message: "Choose the unit or plot", path: ["unitId"] })
+    .refine((d) => d.target !== "UNIT" || !!d.agreedPrice, { message: "Enter the agreed price", path: ["agreedPrice"] }),
+  PAYMENT: z.object({
+    holdingId: z.string().min(1, "Choose the purchase"),
+    amount: money,
+    paidOn: z.coerce.date(),
+    method: z.enum(["BANK_TRANSFER", "POS", "CHEQUE", "CASH"]),
+    bankReference: optStr(80),
+    note: optStr(1000),
+  }),
+  STATUS_CHANGE: z.object({
+    target: z.enum(["UNIT", "PLOT"]),
+    unitId: optStr(40),
+    plotId: optStr(40),
+    toStatus: z.string().min(1, "Choose the new status"),
+    reason: z.string().trim().min(5, "Say why").max(1000),
+  }).refine((d) => (d.target === "UNIT" ? !!d.unitId : !!d.plotId), { message: "Choose the unit or plot", path: ["unitId"] }),
+} as const;
+export type SubmissionKind = keyof typeof submissionSchemas;

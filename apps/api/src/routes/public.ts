@@ -54,6 +54,28 @@ publicRouter.get("/estates/:slug/plots", async (req, res) => {
   res.set("Cache-Control", "public, max-age=30").json({ plots });
 });
 
+/** Buildings and units for sale, block by block (no build costs, no owners). */
+publicRouter.get("/estates/:slug/units", async (req, res) => {
+  const estate = await prisma.estate.findFirst({ where: { slug: req.params.slug, published: true }, select: { id: true } });
+  if (!estate) throw notFound("Estate not found");
+  const propertyTypeId = str(req.query.propertyTypeId);
+  const types = await prisma.assetType.findMany({
+    where: { estateId: estate.id, ...(propertyTypeId ? { propertyTypeId } : {}) },
+    orderBy: { sortOrder: "asc" },
+    select: {
+      id: true, code: true, name: true, blockSuffix: true, unitWord: true, unitsPerBlock: true, propertyTypeId: true,
+      blocks: { orderBy: { sortOrder: "asc" }, select: { id: true, name: true, code: true, units: { orderBy: { number: "asc" }, select: { id: true, number: true, status: true } } } },
+    },
+  });
+  res.set("Cache-Control", "public, max-age=30").json({
+    types: types.map((t) => ({
+      ...t,
+      available: t.blocks.reduce((n, b) => n + b.units.filter((u) => u.status === "AVAILABLE").length, 0),
+      blocks: t.blocks.map((b) => ({ ...b, label: `${b.name} ${t.blockSuffix}`, units: b.units.map((u) => ({ ...u, label: t.unitsPerBlock === 1 ? `${b.name} ${t.blockSuffix}` : `${b.name} ${t.blockSuffix} – ${t.unitWord} ${u.number}` })) })),
+    })),
+  });
+});
+
 publicRouter.get("/property-types/:id/quote", async (req, res) => {
   const pt = await prisma.propertyType.findUnique({ where: { id: req.params.id }, include: { estate: { include: { plans: { where: { active: true }, orderBy: { months: "asc" } } } } } });
   if (!pt) throw notFound();

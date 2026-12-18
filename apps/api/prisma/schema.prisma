@@ -112,6 +112,38 @@ enum PaymentStatus {
   AWAITING_CONFIRMATION
   SUCCESS
   FAILED
+  REVERSED
+}
+
+enum UnitStatus {
+  NOT_RELEASED
+  AVAILABLE
+  RESERVED
+  SOLD
+  ALLOCATED
+  HANDED_OVER
+}
+
+enum HoldingSource {
+  ONLINE
+  OFFICE
+}
+
+enum SubmissionType {
+  NEW_CLIENT
+  NEW_SALE
+  PAYMENT
+  STATUS_CHANGE
+}
+
+enum SubmissionStatus {
+  PENDING
+  QUERIED
+  AWAITING_MD
+  APPROVED
+  REJECTED
+  REVERSED
+  WITHDRAWN
 }
 
 enum PaymentProvider {
@@ -153,47 +185,206 @@ enum RewardStatus {
 }
 
 model User {
-  id             String    @id @default(cuid())
-  email          String    @unique
-  phone          String
-  passwordHash   String
-  firstName      String
-  lastName       String
-  role           Role      @default(INVESTOR)
-  address        String?
-  nextOfKinName  String?
-  nextOfKinPhone String?
-  kycStatus      KycStatus @default(NONE)
-  referralCode   String    @unique
-  referredById   String?
-  referredBy     User?     @relation("Referrals", fields: [referredById], references: [id])
-  referrals      User[]    @relation("Referrals")
+  id               String         @id @default(cuid())
+  email            String         @unique
+  phone            String
+  passwordHash     String
+  firstName        String
+  lastName         String
+  role             Role           @default(INVESTOR)
+  /// Set when an account is closed, e.g. a client record reversed by the MD
+  disabledAt       DateTime?
+  phoneVerifiedAt  DateTime?
+  phoneCodes       PhoneCode[]
+  address          String?
+  nextOfKinName    String?
+  nextOfKinPhone   String?
+  kycStatus        KycStatus      @default(NONE)
+  referralCode     String         @unique
+  referredById     String?
+  referredBy       User?          @relation("Referrals", fields: [referredById], references: [id])
+  referrals        User[]         @relation("Referrals")
   /// The marketer or staff member who looks after this client
   assignedSellerId String?
-  assignedSeller   User?   @relation("SellerClients", fields: [assignedSellerId], references: [id])
-  clients          User[]  @relation("SellerClients")
+  assignedSeller   User?          @relation("SellerClients", fields: [assignedSellerId], references: [id])
+  clients          User[]         @relation("SellerClients")
   sellerProfile    SellerProfile?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
-  refreshTokens   RefreshToken[]
-  resetTokens     PasswordResetToken[]
-  kycSubmissions  KycSubmission[]      @relation("KycOwner")
-  kycReviews      KycSubmission[]      @relation("KycReviewer")
-  holdings        Holding[]
-  payments        Payment[]            @relation("PaymentPayer")
-  confirmedPays   Payment[]            @relation("PaymentConfirmer")
-  documents       Document[]
-  rewardsEarned   ReferralReward[]     @relation("RewardReferrer")
-  rewardsAsReferee ReferralReward[]    @relation("RewardReferee")
-  valuations      Valuation[]
-  auditLogs       AuditLog[]
-  sales           Holding[]            @relation("HoldingSeller")
-  commissions     Commission[]         @relation("CommissionSeller")
-  approvedCommissions Commission[]     @relation("CommissionApprover")
-  plotEvents      PlotEvent[]
-  assignedLeads   Lead[]               @relation("LeadSeller")
-  jobsPosted      Job[]
+  refreshTokens       RefreshToken[]
+  resetTokens         PasswordResetToken[]
+  kycSubmissions      KycSubmission[]      @relation("KycOwner")
+  kycReviews          KycSubmission[]      @relation("KycReviewer")
+  holdings            Holding[]
+  payments            Payment[]            @relation("PaymentPayer")
+  confirmedPays       Payment[]            @relation("PaymentConfirmer")
+  documents           Document[]
+  rewardsEarned       ReferralReward[]     @relation("RewardReferrer")
+  rewardsAsReferee    ReferralReward[]     @relation("RewardReferee")
+  valuations          Valuation[]
+  auditLogs           AuditLog[]
+  sales               Holding[]            @relation("HoldingSeller")
+  commissions         Commission[]         @relation("CommissionSeller")
+  approvedCommissions Commission[]         @relation("CommissionApprover")
+  plotEvents          PlotEvent[]
+  assignedLeads       Lead[]               @relation("LeadSeller")
+  jobsPosted          Job[]
+  submissions         Submission[]         @relation("SubmissionBy")
+  submissionsFor      Submission[]         @relation("SubmissionClient")
+  decidedSubmissions  Submission[]         @relation("SubmissionManager")
+  mdSubmissions       Submission[]         @relation("SubmissionMd")
+  submissionNotes     SubmissionNote[]
+  notifications       Notification[]
+  unitEvents          UnitEvent[]
+}
+
+/// A row of the estate's asset register (from the Heirs project budget), e.g. "Block of flats (3 B/R)"
+model AssetType {
+  id             String        @id @default(cuid())
+  estateId       String
+  estate         Estate        @relation(fields: [estateId], references: [id], onDelete: Cascade)
+  code           String
+  name           String
+  /// Sales product this building type is sold as
+  propertyTypeId String?
+  propertyType   PropertyType? @relation(fields: [propertyTypeId], references: [id])
+  /// How blocks and units of this type are named, e.g. "Block" + "Flat"
+  blockSuffix    String
+  unitWord       String
+  unitsPerBlock  Int
+  gfaPerBlock    Float
+  costPerSqm     Int
+  sortOrder      Int           @default(0)
+  blocks         Block[]
+
+  @@unique([estateId, code])
+}
+
+model Block {
+  id          String    @id @default(cuid())
+  estateId    String
+  estate      Estate    @relation(fields: [estateId], references: [id], onDelete: Cascade)
+  assetTypeId String
+  assetType   AssetType @relation(fields: [assetTypeId], references: [id], onDelete: Cascade)
+  /// The virtue name, e.g. "Harmony"
+  name        String
+  /// e.g. FL-01
+  code        String
+  sortOrder   Int       @default(0)
+  units       Unit[]
+
+  @@unique([estateId, name])
+  @@unique([estateId, code])
+}
+
+model Unit {
+  id          String       @id @default(cuid())
+  estateId    String
+  estate      Estate       @relation(fields: [estateId], references: [id], onDelete: Cascade)
+  blockId     String
+  block       Block        @relation(fields: [blockId], references: [id], onDelete: Cascade)
+  number      Int
+  status      UnitStatus   @default(AVAILABLE)
+  holdings    Holding[]
+  events      UnitEvent[]
+  submissions Submission[]
+
+  @@unique([blockId, number])
+}
+
+model UnitEvent {
+  id         String      @id @default(cuid())
+  unitId     String
+  unit       Unit        @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  type       String
+  fromStatus UnitStatus?
+  toStatus   UnitStatus?
+  holdingId  String?
+  actorId    String?
+  actor      User?       @relation(fields: [actorId], references: [id])
+  note       String?
+  createdAt  DateTime    @default(now())
+
+  @@index([unitId, createdAt])
+}
+
+/// Something a staff member or marketer records that needs approval: manager first, then MD review
+model Submission {
+  id            String           @id @default(cuid())
+  reference     String           @unique
+  type          SubmissionType
+  status        SubmissionStatus @default(PENDING)
+  submittedById String
+  submittedBy   User             @relation("SubmissionBy", fields: [submittedById], references: [id])
+  /// The form as submitted (and resubmitted after a query)
+  data          Json
+  proofFile     String?
+  /// What the submission is about, for filtering
+  clientId      String?
+  client        User?            @relation("SubmissionClient", fields: [clientId], references: [id])
+  holdingId     String?
+  holding       Holding?         @relation(fields: [holdingId], references: [id])
+  unitId        String?
+  unit          Unit?            @relation(fields: [unitId], references: [id])
+  plotId        String?
+  plot          Plot?            @relation(fields: [plotId], references: [id])
+  amount        Int?
+  /// Records created when approved, e.g. { userId, holdingId, paymentId }
+  result        Json?
+  managerId     String?
+  manager       User?            @relation("SubmissionManager", fields: [managerId], references: [id])
+  decidedAt     DateTime?
+  mdId          String?
+  md            User?            @relation("SubmissionMd", fields: [mdId], references: [id])
+  mdReviewedAt  DateTime?
+  mdQueried     Boolean          @default(false)
+  reversedAt    DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  notes         SubmissionNote[]
+
+  @@index([status, type])
+  @@index([submittedById])
+}
+
+model SubmissionNote {
+  id           String     @id @default(cuid())
+  submissionId String
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  authorId     String
+  author       User       @relation(fields: [authorId], references: [id])
+  /// SUBMITTED, RESUBMITTED, APPROVED, REJECTED, QUERIED, MD_REVIEWED, MD_QUERIED, REVERSED, COMMENT
+  action       String
+  body         String?
+  createdAt    DateTime   @default(now())
+}
+
+/// One-time code sent by SMS to confirm a phone number
+model PhoneCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  attempts  Int       @default(0)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
 }
 
 model SellerProfile {
@@ -219,23 +410,23 @@ model SellerProfile {
 }
 
 model Commission {
-  id           String           @id @default(cuid())
-  sellerId     String
-  seller       User             @relation("CommissionSeller", fields: [sellerId], references: [id])
-  holdingId    String
-  holding      Holding          @relation(fields: [holdingId], references: [id])
-  paymentId    String           @unique
-  payment      Payment          @relation(fields: [paymentId], references: [id])
-  baseAmount   Int
-  rate         Float
-  amount       Int
-  status       CommissionStatus @default(PENDING)
-  approvedById String?
-  approvedBy   User?            @relation("CommissionApprover", fields: [approvedById], references: [id])
-  approvedAt   DateTime?
-  paidAt       DateTime?
+  id            String           @id @default(cuid())
+  sellerId      String
+  seller        User             @relation("CommissionSeller", fields: [sellerId], references: [id])
+  holdingId     String
+  holding       Holding          @relation(fields: [holdingId], references: [id])
+  paymentId     String           @unique
+  payment       Payment          @relation(fields: [paymentId], references: [id])
+  baseAmount    Int
+  rate          Float
+  amount        Int
+  status        CommissionStatus @default(PENDING)
+  approvedById  String?
+  approvedBy    User?            @relation("CommissionApprover", fields: [approvedById], references: [id])
+  approvedAt    DateTime?
+  paidAt        DateTime?
   paidReference String?
-  createdAt    DateTime         @default(now())
+  createdAt     DateTime         @default(now())
 
   @@index([sellerId, status])
 }
@@ -259,39 +450,39 @@ model PlotEvent {
 }
 
 model Job {
-  id          String     @id @default(cuid())
-  slug        String     @unique
+  id          String    @id @default(cuid())
+  slug        String    @unique
   title       String
   department  String
   location    String
   type        JobType
   summary     String
   description String
-  status      JobStatus  @default(DRAFT)
+  status      JobStatus @default(DRAFT)
   closesAt    DateTime?
   postedById  String?
-  postedBy    User?      @relation(fields: [postedById], references: [id])
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  postedBy    User?     @relation(fields: [postedById], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   applications JobApplication[]
 }
 
 model JobApplication {
-  id         String            @id @default(cuid())
-  jobId      String
-  job        Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  name       String
-  email      String
-  phone      String
-  location   String?
-  linkedin   String?
-  coverNote  String?
-  cvFile     String
-  status     ApplicationStatus @default(RECEIVED)
-  notes      String?
-  createdAt  DateTime          @default(now())
-  updatedAt  DateTime          @updatedAt
+  id        String            @id @default(cuid())
+  jobId     String
+  job       Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  name      String
+  email     String
+  phone     String
+  location  String?
+  linkedin  String?
+  coverNote String?
+  cvFile    String
+  status    ApplicationStatus @default(RECEIVED)
+  notes     String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
 
   @@index([jobId, status])
 }
@@ -355,6 +546,9 @@ model Estate {
   updatedAt          DateTime     @updatedAt
 
   propertyTypes PropertyType[]
+  assetTypes    AssetType[]
+  blocks        Block[]
+  units         Unit[]
   plots         Plot[]
   plans         PaymentPlan[]
   holdings      Holding[]
@@ -380,6 +574,7 @@ model PropertyType {
 
   valuations Valuation[]
   holdings   Holding[]
+  assetTypes AssetType[]
   milestones Milestone[]
   updates    ConstructionUpdate[]
 
@@ -396,8 +591,9 @@ model Plot {
   /// Polygon in estate-map units, for the 3D/2D plot map
   polygon  Json?
 
-  holdings Holding[]
-  events   PlotEvent[]
+  holdings    Holding[]
+  events      PlotEvent[]
+  submissions Submission[]
 
   @@unique([estateId, number])
   @@index([estateId, status])
@@ -447,6 +643,9 @@ model Holding {
   /// Marketer or staff member credited with the sale
   soldById       String?
   soldBy         User?         @relation("HoldingSeller", fields: [soldById], references: [id])
+  unitId         String?
+  unit           Unit?         @relation(fields: [unitId], references: [id])
+  source         HoldingSource @default(ONLINE)
   unitLabel      String
   /// Base price before any instalment markup
   purchasePrice  Int
@@ -465,6 +664,7 @@ model Holding {
   rewards     ReferralReward[]
   commissions Commission[]
   plotEvents  PlotEvent[]
+  submissions Submission[]
 
   @@index([userId])
   @@index([soldById])
@@ -564,18 +764,18 @@ model ReferralReward {
 }
 
 model Lead {
-  id        String     @id @default(cuid())
-  name      String
-  phone     String
-  email     String?
-  message   String?
-  source    String?
-  estateId  String?
-  estate    Estate?    @relation(fields: [estateId], references: [id])
-  status    LeadStatus @default(NEW)
+  id               String     @id @default(cuid())
+  name             String
+  phone            String
+  email            String?
+  message          String?
+  source           String?
+  estateId         String?
+  estate           Estate?    @relation(fields: [estateId], references: [id])
+  status           LeadStatus @default(NEW)
   assignedSellerId String?
-  assignedSeller   User? @relation("LeadSeller", fields: [assignedSellerId], references: [id])
-  createdAt DateTime   @default(now())
+  assignedSeller   User?      @relation("LeadSeller", fields: [assignedSellerId], references: [id])
+  createdAt        DateTime   @default(now())
 }
 
 model SiteVisit {
@@ -592,15 +792,15 @@ model SiteVisit {
 }
 
 model Post {
-  id          String   @id @default(cuid())
-  slug        String   @unique
+  id          String    @id @default(cuid())
+  slug        String    @unique
   title       String
   category    String
   excerpt     String
   body        String
-  published   Boolean  @default(false)
+  published   Boolean   @default(false)
   publishedAt DateTime?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 }
 
 model AuditLog {

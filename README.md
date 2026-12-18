@@ -110,6 +110,14 @@ The permission list lives in `packages/shared/src/permissions.ts`; the API (`req
 
 Demo logins after seeding (password `DemoSales2026`): `manager@markjob.test`, `tobi.staff@markjob.test`, `kemi.marketer@markjob.test` (approved marketer), `chinedu.marketer@markjob.test` (still onboarding).
 
+## Approvals, MD review and the asset register
+
+- **Requests.** Staff and marketers record new clients, new sales (a unit or plot, plan and agreed price), payments received (with proof) and status changes at `/agent/requests`. Nothing takes effect until a sales manager approves it in `/admin/approvals`; a manager can approve, reject or query (send back with a note), and can't approve their own request.
+- **MD / Super admin** (the `ADMIN` role) is notified (in the app and by email) of every approval, and can mark it reviewed, query it, or reverse it. Reversal undoes it: a payment is taken off the balance and its commission voided, a sale is cancelled and its unit released (payments first), a client account is closed, a status change is put back.
+- **Status changes** need the manager and then the MD. Only the MD changes a unit's or plot's status directly, or renames a block.
+- **All sales** (`/admin/sales`) lists every online and office sale with filters.
+- **Asset register** (`/admin/assets`, `/agent/assets`) loads the Heirs project budget (HEIRS_PROJECT_ORIGINAL.xlsx): 7 building types, 112 blocks, 344 units, in `apps/api/prisma/heirs-asset-register.ts`. Blocks are named after virtues: Harmony Block – Flat 1–6, Faith Terrace – House 1–6, Glory Heights – Penthouse 1–2, Hope Court – House 1–4, Peace Duplex – House 1–2, Mercy Villa. Build costs (2017 estimate) show to the back office only.
+
 ## Before launch: content and decisions needed from Markjob
 
 Search the code for `DEMO` and for placeholders in `[` brackets.
@@ -124,6 +132,7 @@ Search the code for `DEMO` and for placeholders in `[` brackets.
 - **Other:** the referral reward amount (`REFERRAL_REWARD`, default ₦50,000) and the brochure PDF for the estate page.
 
 - Commission rates for marketers and staff, and the final marketer agreement text (`/agent/onboarding`).
+- Sale prices for the building types (they are “price on request”; office sales use the agreed price on each approved request). The penthouse, town house and semi-detached products are hidden from the website until priced.
 - Real job descriptions (the three seeded roles are marked DEMO).
 
 ## API overview
